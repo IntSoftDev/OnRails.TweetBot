@@ -61,8 +61,8 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Test JSON parsing for hashtag mappings
     - _Requirements: 6.1-6.13_
 
-- [ ] 4. Implement OAuth 1.0a Authenticator
-  - [ ] 4.1 Create OAuthAuthenticator class
+- [x] 4. Implement OAuth 1.0a Authenticator
+  - [x] 4.1 Create OAuthAuthenticator class
     - Implement generateAuthHeader(method, url, params) method
     - Generate OAuth parameters: oauth_consumer_key, oauth_token, oauth_signature_method, oauth_timestamp, oauth_nonce, oauth_version
     - Create signature base string with URL encoding
@@ -72,11 +72,11 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Return formatted Authorization header value
     - _Requirements: 4.12_
 
-  - [ ]* 4.2 Write property test for OAuth header generation
+  - [x]* 4.2 Write property test for OAuth header generation
     - **Property 16: OAuth 1.0a Authentication** - For any Twitter API request, Authorization header should include all required OAuth 1.0a parameters
     - **Validates: Requirements 4.12**
 
-  - [ ]* 4.3 Write unit tests for OAuth Authenticator
+  - [x]* 4.3 Write unit tests for OAuth Authenticator
     - Test OAuth signature generation with known inputs
     - Test OAuth header includes all required parameters
     - Test special characters in parameters are properly encoded
