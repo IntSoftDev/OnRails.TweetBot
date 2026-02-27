@@ -1,0 +1,53 @@
+/**
+ * Represents all application configuration.
+ * 
+ * Validation Rules:
+ * - All required fields must be non-empty strings
+ * - stationCodes must be an array with at least one element
+ * - numRows must be a positive integer
+ * - pollingSchedule must be a valid CRON expression
+ * - stationHashtags keys must match station codes
+ */
+export interface Configuration {
+  /** OnRails API configuration */
+  onRails: {
+    /** OnRails API base URL */
+    baseUrl: string
+    
+    /** OnRails API access token */
+    accessToken: string
+    
+    /** List of station codes to monitor */
+    stationCodes: string[]
+    
+    /** Number of rows to query from API */
+    numRows: number
+    
+    /** CRON expression for polling schedule */
+    pollingSchedule: string
+    
+    /** Mapping of station codes to hashtags */
+    stationHashtags: Record<string, string[]>
+    
+    /** iOS app link */
+    iOSAppLink: string
+    
+    /** Android app link */
+    androidAppLink: string
+  }
+  
+  /** Twitter API configuration */
+  twitter: {
+    /** OAuth 1.0a Consumer Key */
+    consumerKey: string
+    
+    /** OAuth 1.0a Consumer Secret */
+    consumerSecret: string
+    
+    /** OAuth 1.0a Access Token */
+    accessToken: string
+    
+    /** OAuth 1.0a Access Token Secret */
+    accessTokenSecret: string
+  }
+}

@@ -1,0 +1,46 @@
+/**
+ * Service interface for managing application settings and configuration.
+ * 
+ * Responsibilities:
+ * - Retrieve configuration values from environment or Azure settings
+ * - Support Azure Key Vault references
+ * - Validate required configuration values
+ * - Cache configuration after first load
+ */
+export interface IConfigurationService {
+  /** Get OnRails API base URL */
+  getOnRailsBaseUrl(): string
+  
+  /** Get OnRails API access token */
+  getOnRailsAccessToken(): string
+  
+  /** Get list of station codes to monitor */
+  getStationCodes(): string[]
+  
+  /** Get number of rows to query from API */
+  getNumRows(): number
+  
+  /** Get polling schedule CRON expression */
+  getPollingSchedule(): string
+  
+  /** Get Twitter OAuth 1.0a Consumer Key */
+  getTwitterConsumerKey(): string
+  
+  /** Get Twitter OAuth 1.0a Consumer Secret */
+  getTwitterConsumerSecret(): string
+  
+  /** Get Twitter OAuth 1.0a Access Token */
+  getTwitterAccessToken(): string
+  
+  /** Get Twitter OAuth 1.0a Access Token Secret */
+  getTwitterAccessTokenSecret(): string
+  
+  /** Get hashtags for a specific station code */
+  getStationHashtags(stationCode: string): string[]
+  
+  /** Get iOS app link */
+  getIOSAppLink(): string
+  
+  /** Get Android app link */
+  getAndroidAppLink(): string
+}

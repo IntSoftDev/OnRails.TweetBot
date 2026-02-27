@@ -16,8 +16,8 @@ The plan includes property-based tests using fast-check to validate 23 correctne
   - Create directory structure: src/, src/services/, src/models/, src/utils/, tests/
   - _Requirements: 1.1, 6.11_
 
-- [ ] 2. Implement core data models and interfaces
-  - [ ] 2.1 Create TypeScript interfaces for data models
+- [x] 2. Implement core data models and interfaces
+  - [x] 2.1 Create TypeScript interfaces for data models
     - Define DelayInfo interface with stationCode, destination, delayedCount, disruptionType, timestamp
     - Define DelayState interface with delayedCount, lastChecked
     - Define OnRailsApiResponse and DelayedTrain interfaces
@@ -30,8 +30,8 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - **Property: DelayInfo Invariants** - Validate stationCode is 3 uppercase letters, destination is "LON", delayedCount >= 1, disruptionType is valid enum value, timestamp not in future
     - **Validates: Requirements 3.3, 3.5**
 
-- [ ] 3. Implement Configuration Service
-  - [ ] 3.1 Create ConfigurationService class
+- [x] 3. Implement Configuration Service
+  - [x] 3.1 Create ConfigurationService class
     - Implement getOnRailsBaseUrl(), getOnRailsAccessToken(), getStationCodes(), getNumRows(), getPollingSchedule()
     - Implement getTwitterConsumerKey(), getTwitterConsumerSecret(), getTwitterAccessToken(), getTwitterAccessTokenSecret()
     - Implement getStationHashtags(), getIOSAppLink(), getAndroidAppLink()
@@ -41,7 +41,7 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Parse JSON for station hashtag mappings
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.12, 9.4, 10.3, 10.4_
 
-  - [ ] 3.2 Implement configuration validation and error handling
+  - [x] 3.2 Implement configuration validation and error handling
     - Throw ConfigurationError when required values are missing
     - Include descriptive error message with missing key name
     - Validate CRON expression format
