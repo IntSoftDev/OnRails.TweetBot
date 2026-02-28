@@ -83,11 +83,11 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Test parameter sorting for signature base string
     - _Requirements: 4.12_
 
-- [ ] 5. Checkpoint - Ensure all tests pass
+- [x] 5. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 6. Implement Delay Monitor
-  - [ ] 6.1 Create DelayMonitor class with API integration
+- [x] 6. Implement Delay Monitor
+  - [x] 6.1 Create DelayMonitor class with API integration
     - Implement checkDelays(stationCode) method returning Promise<DelayInfo | null>
     - Construct API URL using format: {baseUrl}/delays/{stationCode}/to/LON/{numRows}?accessToken={token}&expand=true
     - Make HTTP GET request using axios with Accept: application/json header
@@ -96,7 +96,7 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Return null if delayedTrains is null, undefined, or empty
     - _Requirements: 2.1, 2.2, 2.3, 2.6, 2.7, 3.1, 3.2, 3.6_
 
-  - [ ] 6.2 Implement delay detection and disruption type classification
+  - [x] 6.2 Implement delay detection and disruption type classification
     - Count delayed trains from delayedTrains.length
     - Analyze message field to determine disruption type
     - Set disruptionType to 'cancellations' if any message contains "cancel" (case-insensitive)
@@ -104,46 +104,46 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Create DelayInfo object with stationCode, destination "LON", delayedCount, disruptionType, current timestamp
     - _Requirements: 3.3, 3.4, 3.5_
 
-  - [ ] 6.3 Implement error handling for API failures
+  - [x] 6.3 Implement error handling for API failures
     - Catch HTTP non-200 responses, log station code and status code, return null
     - Catch JSON parsing errors, log station code and first 120 chars of response, return null
     - Catch network timeouts, log timeout error, return null
     - Use structured logging with appropriate levels (Error for failures)
     - _Requirements: 2.4, 2.5, 7.1, 7.2_
 
-  - [ ]* 6.4 Write property test for API URL construction
+  - [x]* 6.4 Write property test for API URL construction
     - **Property 1: API URL Construction Format** - For any station code, base URL, access token, and number of rows, constructed URL should match expected format
     - **Validates: Requirements 2.1**
 
-  - [ ]* 6.5 Write property test for Accept header inclusion
+  - [x]* 6.5 Write property test for Accept header inclusion
     - **Property 4: Accept Header Inclusion** - For any API request to OnRails, request should include Accept: application/json header
     - **Validates: Requirements 2.6**
 
-  - [ ]* 6.6 Write property test for delay detection from non-empty array
+  - [x]* 6.6 Write property test for delay detection from non-empty array
     - **Property 5: Delay Detection from Non-Empty Array** - For any API response where delayedTrains contains one or more entries, delay monitor should detect delays and return non-null DelayInfo
     - **Validates: Requirements 3.1**
 
-  - [ ]* 6.7 Write property test for station code and count extraction
+  - [x]* 6.7 Write property test for station code and count extraction
     - **Property 6: Station Code and Count Extraction** - For any API response with delays, extracted DelayInfo should contain correct station code and count should equal delayedTrains.length
     - **Validates: Requirements 3.3**
 
-  - [ ]* 6.8 Write property test for disruption type classification
+  - [x]* 6.8 Write property test for disruption type classification
     - **Property 7: Disruption Type Classification** - For any delayed train message, if message contains "cancel" (case-insensitive), disruption type should be 'cancellations', otherwise 'delays'
     - **Validates: Requirements 3.5**
 
-  - [ ]* 6.9 Write property test for JSON response parsing
+  - [x]* 6.9 Write property test for JSON response parsing
     - **Property 3: JSON Response Parsing** - For any valid JSON response containing delayedTrains array, delay monitor should successfully extract array without errors
     - **Validates: Requirements 2.3**
 
-  - [ ]* 6.10 Write property test for HTTP request failure logging
+  - [x]* 6.10 Write property test for HTTP request failure logging
     - **Property 20: HTTP Request Failure Logging** - For any HTTP request to OnRails API that fails, system should log station code, HTTP status code, and error message
     - **Validates: Requirements 7.1**
 
-  - [ ]* 6.11 Write property test for JSON parsing failure logging
+  - [x]* 6.11 Write property test for JSON parsing failure logging
     - **Property 21: JSON Parsing Failure Logging** - For any API response that fails JSON parsing, system should log station code and first 120 characters of response body
     - **Validates: Requirements 7.2**
 
-  - [ ]* 6.12 Write unit tests for Delay Monitor
+  - [x]* 6.12 Write unit tests for Delay Monitor
     - Test parsing valid API response with delays
     - Test parsing valid API response with no delays
     - Test empty delayedTrains array returns null
