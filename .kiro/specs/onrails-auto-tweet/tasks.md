@@ -153,8 +153,8 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Test HTTP 404 logs error and returns null
     - _Requirements: 2.3, 2.4, 2.5, 3.1, 3.2_
 
-- [ ] 7. Implement State Manager
-  - [ ] 7.1 Create StateManager class with in-memory storage
+- [x] 7. Implement State Manager
+  - [x] 7.1 Create StateManager class with in-memory storage
     - Implement getPreviousState(stationCode) returning DelayState | null
     - Implement updateState(stationCode, state) to store DelayState
     - Implement hasStateChanged(stationCode, currentInfo) returning boolean
@@ -162,7 +162,7 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Initialize with empty map on cold start
     - _Requirements: 5.1, 5.6, 5.7_
 
-  - [ ] 7.2 Implement state change detection logic
+  - [x] 7.2 Implement state change detection logic
     - Return true if no previous state exists (first check)
     - Return true if previous had delays, current has none (resolution)
     - Return true if previous had no delays, current has delays (new delays)
@@ -170,15 +170,15 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Return false if delay count is unchanged
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
 
-  - [ ]* 7.3 Write property test for state change detection
+  - [x]* 7.3 Write property test for state change detection
     - **Property 17: State Change Detection** - For any station with previous delay state, tweet should be posted if and only if current delay count differs from previous delay count
     - **Validates: Requirements 5.2, 5.3**
 
-  - [ ]* 7.4 Write property test for state update after tweet
+  - [x]* 7.4 Write property test for state update after tweet
     - **Property 18: State Update After Tweet** - For any station where tweet is posted, delay state should be updated to reflect current delay count
     - **Validates: Requirements 8.6**
 
-  - [ ]* 7.5 Write unit tests for State Manager
+  - [x]* 7.5 Write unit tests for State Manager
     - Test first check with no previous state returns true
     - Test unchanged delay count returns false
     - Test increased delay count returns true
