@@ -104,8 +104,9 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
 }
 
 // Register the timer trigger
+// Schedule is read from POLLING_SCHEDULE environment variable
 app.timer('timerTrigger', {
-  schedule: '0 */5 * * * *',
+  schedule: process.env.POLLING_SCHEDULE || '0 */5 * * * *',
   handler: timerTrigger
 })
 

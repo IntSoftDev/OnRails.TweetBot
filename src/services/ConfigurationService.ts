@@ -49,22 +49,22 @@ export class ConfigurationService implements IConfigurationService {
   }
   
   getOnRailsBaseUrl(): string {
-    return this.getRequiredConfig('OnRails:BaseUrl')
+    return this.getRequiredConfig('ONRAILS_BASE_URL')
   }
   
   getOnRailsAccessToken(): string {
-    return this.getRequiredConfig('OnRails:AccessToken')
+    return this.getRequiredConfig('ONRAILS_ACCESS_TOKEN')
   }
   
   getStationCodes(): string[] {
-    const cacheKey = 'OnRails:StationCodes:parsed'
+    const cacheKey = 'ONRAILS_STATION_CODES:parsed'
     
     // Check cache first
     if (this.cache.has(cacheKey)) {
       return this.cache.get(cacheKey)
     }
     
-    const codesString = this.getRequiredConfig('OnRails:StationCodes')
+    const codesString = this.getRequiredConfig('ONRAILS_STATION_CODES')
     
     // Parse comma-separated list
     const codes = codesString
@@ -73,7 +73,7 @@ export class ConfigurationService implements IConfigurationService {
       .filter(code => code.length > 0)
     
     if (codes.length === 0) {
-      throw new ConfigurationError('OnRails:StationCodes must contain at least one station code')
+      throw new ConfigurationError('ONRAILS_STATION_CODES must contain at least one station code')
     }
     
     // Cache the parsed array
@@ -82,18 +82,18 @@ export class ConfigurationService implements IConfigurationService {
   }
   
   getNumRows(): number {
-    const cacheKey = 'OnRails:NumRows:parsed'
+    const cacheKey = 'ONRAILS_NUM_ROWS:parsed'
     
     // Check cache first
     if (this.cache.has(cacheKey)) {
       return this.cache.get(cacheKey)
     }
     
-    const numRowsString = this.getOptionalConfig('OnRails:NumRows', '10')
+    const numRowsString = this.getOptionalConfig('ONRAILS_NUM_ROWS', '10')
     const numRows = parseInt(numRowsString, 10)
     
     if (isNaN(numRows) || numRows <= 0) {
-      throw new ConfigurationError('OnRails:NumRows must be a positive integer')
+      throw new ConfigurationError('ONRAILS_NUM_ROWS must be a positive integer')
     }
     
     // Cache the parsed number
@@ -102,45 +102,45 @@ export class ConfigurationService implements IConfigurationService {
   }
   
   getPollingSchedule(): string {
-    const schedule = this.getOptionalConfig('OnRails:PollingSchedule', '0 */5 * * * *')
+    const schedule = this.getOptionalConfig('POLLING_SCHEDULE', '0 */5 * * * *')
     
     // Basic CRON validation - check it has 6 parts (seconds minutes hours day month dayOfWeek)
     const parts = schedule.trim().split(/\s+/)
     if (parts.length !== 6) {
-      throw new ConfigurationError('OnRails:PollingSchedule must be a valid CRON expression with 6 parts')
+      throw new ConfigurationError('POLLING_SCHEDULE must be a valid CRON expression with 6 parts')
     }
     
     return schedule
   }
   
   getTwitterConsumerKey(): string {
-    return this.getRequiredConfig('Twitter:ConsumerKey')
+    return this.getRequiredConfig('TWITTER_CONSUMER_KEY')
   }
   
   getTwitterConsumerSecret(): string {
-    return this.getRequiredConfig('Twitter:ConsumerSecret')
+    return this.getRequiredConfig('TWITTER_CONSUMER_SECRET')
   }
   
   getTwitterAccessToken(): string {
-    return this.getRequiredConfig('Twitter:AccessToken')
+    return this.getRequiredConfig('TWITTER_ACCESS_TOKEN')
   }
   
   getTwitterAccessTokenSecret(): string {
-    return this.getRequiredConfig('Twitter:AccessTokenSecret')
+    return this.getRequiredConfig('TWITTER_ACCESS_TOKEN_SECRET')
   }
   
   getStationHashtags(stationCode: string): string[] {
-    const cacheKey = 'OnRails:StationHashtags:parsed'
+    const cacheKey = 'STATION_HASHTAGS:parsed'
     
     // Check cache for parsed mapping
     if (!this.cache.has(cacheKey)) {
-      const hashtagsJson = this.getOptionalConfig('OnRails:StationHashtags', '{}')
+      const hashtagsJson = this.getOptionalConfig('STATION_HASHTAGS', '{}')
       
       try {
         const mapping = JSON.parse(hashtagsJson)
         this.cache.set(cacheKey, mapping)
       } catch (error) {
-        throw new ConfigurationError('OnRails:StationHashtags must be valid JSON')
+        throw new ConfigurationError('STATION_HASHTAGS must be valid JSON')
       }
     }
     
@@ -149,10 +149,26 @@ export class ConfigurationService implements IConfigurationService {
   }
   
   getIOSAppLink(): string {
-    return this.getOptionalConfig('OnRails:iOSAppLink')
+    return this.getOptionalConfig('IOS_APP_LINK')
   }
   
   getAndroidAppLink(): string {
-    return this.getOptionalConfig('OnRails:AndroidAppLink')
+    return this.getOptionalConfig('ANDROID_APP_LINK')
+  }
+  
+  isDryRun(): boolean {
+    const cacheKey = 'DRY_RUN:parsed'
+    
+    // Check cache first
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey)
+    }
+    
+    const dryRunString = this.getOptionalConfig('DRY_RUN', 'false')
+    const dryRun = dryRunString.toLowerCase() === 'true'
+    
+    // Cache the parsed boolean
+    this.cache.set(cacheKey, dryRun)
+    return dryRun
   }
 }

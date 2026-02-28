@@ -56,7 +56,7 @@ export class DelayMonitor implements IDelayMonitor {
       
       // Analyze message field to determine disruption type
       const hasCancellations = delayedTrains.some(train => 
-        train.message.toLowerCase().includes('cancel')
+        train.message && train.message.toLowerCase().includes('cancel')
       )
       const disruptionType = hasCancellations ? 'cancellations' : 'delays'
       

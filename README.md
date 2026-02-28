@@ -23,8 +23,27 @@ Azure Timer Function that monitors train delays from the OnRails API and automat
 
 ## Installation
 
+Install dependencies:
 ```bash
 npm install
+```
+
+Install Azure Functions Core Tools (required for local testing):
+
+**macOS (using Homebrew):**
+```bash
+brew tap azure/functions
+brew install azure-functions-core-tools@4
+```
+
+**macOS (using npm):**
+```bash
+npm install -g azure-functions-core-tools@4 --unsafe-perm true
+```
+
+**Verify installation:**
+```bash
+func --version
 ```
 
 ## Configuration
@@ -54,6 +73,11 @@ Copy `local.settings.json.template` to `local.settings.json` and configure:
 #### Scheduling
 - `POLLING_SCHEDULE`: CRON expression for polling frequency (default: `0 */5 * * * *` = every 5 minutes)
 
+#### Testing
+- `DRY_RUN`: Set to `true` to log tweets without posting them (default: `false`)
+  - Perfect for testing locally without posting to your real Twitter account
+  - Shows exactly what would be tweeted with character counts
+
 ### Azure Key Vault Integration
 
 For production deployments, store secrets in Azure Key Vault and reference them:
@@ -81,6 +105,45 @@ Run locally:
 ```bash
 npm start
 ```
+
+### Local Testing with Dry Run Mode
+
+To test locally without posting real tweets:
+
+1. Copy the template:
+```bash
+cp local.settings.json.template local.settings.json
+```
+
+2. Set `DRY_RUN` to `true` in `local.settings.json`:
+```json
+{
+  "Values": {
+    "DRY_RUN": "true",
+    ...
+  }
+}
+```
+
+3. Add your real OnRails API credentials (tweets won't be posted, but delays will be checked)
+
+4. Run the function:
+```bash
+npm run build && npm start
+```
+
+You'll see console output like:
+```
+[DRY RUN] Would post tweet (156 chars):
+🚨 Train delays detected: BHM → LON (5 delays)
+#BirminghamNewStreet #WestMidlandsRailway
+iOS: https://apps.apple.com/app/onrails/id123456789
+Android: https://play.google.com/store/apps/details?id=com.onrails.app
+```
+
+### Testing with Real Tweets
+
+To post real tweets, set `DRY_RUN` to `false` and add your Twitter OAuth credentials. Consider using a test Twitter account first.
 
 ## Testing
 

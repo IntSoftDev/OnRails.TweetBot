@@ -18,6 +18,7 @@
     "IOS_APP_LINK": "https://apps.apple.com/app/onrails/id123456789",
     "ANDROID_APP_LINK": "https://play.google.com/store/apps/details?id=com.onrails.app",
     
-    "POLLING_SCHEDULE": "0 */5 * * * *"
+    "POLLING_SCHEDULE": "0 */5 * * * *",
+    "DRY_RUN": "false"
   }
 }

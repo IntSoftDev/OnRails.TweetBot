@@ -43,4 +43,7 @@ export interface IConfigurationService {
   
   /** Get Android app link */
   getAndroidAppLink(): string
+  
+  /** Get dry run mode flag - when true, tweets are logged but not posted */
+  isDryRun(): boolean
 }

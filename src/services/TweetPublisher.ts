@@ -115,6 +115,12 @@ export class TweetPublisher implements ITweetPublisher {
       // Truncate if needed
       const finalContent = this.truncateIfNeeded(content)
       
+      // Check if dry run mode is enabled
+      if (this.config.isDryRun()) {
+        console.log(`[DRY RUN] Would post tweet (${finalContent.length} chars):\n${finalContent}`)
+        return true
+      }
+      
       // Generate OAuth Authorization header
       const authHeader = this.oauth.generateAuthHeader('POST', this.TWITTER_API_URL, {})
       
