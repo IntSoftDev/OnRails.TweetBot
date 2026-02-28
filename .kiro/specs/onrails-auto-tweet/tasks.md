@@ -188,11 +188,11 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Test cold start with empty state
     - _Requirements: 5.1-5.7_
 
-- [ ] 8. Checkpoint - Ensure all tests pass
+- [x] 8. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 9. Implement Tweet Publisher
-  - [ ] 9.1 Create TweetPublisher class with formatting logic
+- [x] 9. Implement Tweet Publisher
+  - [x] 9.1 Create TweetPublisher class with formatting logic
     - Implement postDelayTweet(delayInfo) returning Promise<boolean>
     - Implement postResolutionTweet(stationCode) returning Promise<boolean>
     - Format delay tweets: "🚨 Train {disruption_type} detected: {stationCode} → LON ({count} {disruption_type})"
@@ -204,13 +204,13 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Append Android link with "Android: " prefix
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 8.2, 8.3, 8.4, 9.2, 9.3, 10.1, 10.2_
 
-  - [ ] 9.2 Implement character limit handling and truncation
+  - [x] 9.2 Implement character limit handling and truncation
     - Check total tweet length does not exceed 280 characters
     - If exceeds, truncate in priority order: keep emoji and core message, keep station code and count, truncate hashtags (keep first 2), truncate app links (keep iOS only), abbreviate words
     - Ensure truncated version preserves station code, delay count, and emoji
     - _Requirements: 4.6, 4.7, 8.5_
 
-  - [ ] 9.3 Implement Twitter API integration
+  - [x] 9.3 Implement Twitter API integration
     - Use OAuth authenticator to generate Authorization header
     - Make POST request to https://api.twitter.com/2/tweets
     - Send request body with JSON: { "text": "{tweet_content}" }
@@ -219,7 +219,7 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Return false on any error
     - _Requirements: 4.10, 4.11, 4.12_
 
-  - [ ] 9.4 Implement error handling for Twitter API failures
+  - [x] 9.4 Implement error handling for Twitter API failures
     - Catch HTTP 4xx errors, log error details, return false
     - Catch HTTP 5xx errors, log server error details, return false
     - Catch OAuth authentication errors, log failure, return false
@@ -227,35 +227,35 @@ The plan includes property-based tests using fast-check to validate 23 correctne
     - Use structured logging with Error level for failures
     - _Requirements: 4.9, 7.3_
 
-  - [ ]* 9.5 Write property test for delay tweet format
+  - [x]* 9.5 Write property test for delay tweet format
     - **Property 9: Delay Tweet Format** - For any DelayInfo object, formatted delay tweet should match pattern with correct disruption type
     - **Validates: Requirements 4.3**
 
-  - [ ]* 9.6 Write property test for resolution tweet format
+  - [x]* 9.6 Write property test for resolution tweet format
     - **Property 10: Resolution Tweet Format** - For any station code, formatted resolution tweet should match expected pattern
     - **Validates: Requirements 8.2**
 
-  - [ ]* 9.7 Write property test for hashtags inclusion
+  - [x]* 9.7 Write property test for hashtags inclusion
     - **Property 11: Hashtags Included in All Tweets** - For any station code with configured hashtags, all tweets should include all configured hashtags
     - **Validates: Requirements 4.4, 8.3, 9.2**
 
-  - [ ]* 9.8 Write property test for app links inclusion
+  - [x]* 9.8 Write property test for app links inclusion
     - **Property 12: App Links Included in All Tweets** - For any tweet, if iOS and Android app links are configured, both should be included
     - **Validates: Requirements 4.5, 8.4, 10.1, 10.2**
 
-  - [ ]* 9.9 Write property test for tweet character limit
+  - [x]* 9.9 Write property test for tweet character limit
     - **Property 13: Tweet Character Limit** - For any generated tweet, total character count should not exceed 280 characters
     - **Validates: Requirements 4.6, 8.5**
 
-  - [ ]* 9.10 Write property test for truncation preserves essential information
+  - [x]* 9.10 Write property test for truncation preserves essential information
     - **Property 14: Truncation Preserves Essential Information** - For any tweet exceeding 280 characters before truncation, truncated version should contain station code, delay count, and emoji
     - **Validates: Requirements 4.7**
 
-  - [ ]* 9.11 Write property test for Twitter API endpoint usage
+  - [x]* 9.11 Write property test for Twitter API endpoint usage
     - **Property 15: Twitter API Endpoint Usage** - For any tweet posting request, HTTP request should be made to POST https://api.twitter.com/2/tweets
     - **Validates: Requirements 4.11**
 
-  - [ ]* 9.12 Write unit tests for Tweet Publisher
+  - [x]* 9.12 Write unit tests for Tweet Publisher
     - Test format delay tweet with all components
     - Test format resolution tweet
     - Test station with no hashtags configured
