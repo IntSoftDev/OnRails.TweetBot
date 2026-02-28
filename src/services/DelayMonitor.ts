@@ -60,13 +60,22 @@ export class DelayMonitor implements IDelayMonitor {
       )
       const disruptionType = hasCancellations ? 'cancellations' : 'delays'
       
+      // Extract origin, destination, and delay reason from first delayed train
+      const firstTrain = delayedTrains[0]
+      const originName = firstTrain.origin?.[0]?.locationName
+      const destinationName = firstTrain.destination?.[0]?.locationName
+      const delayReason = firstTrain.delayReason
+      
       // Create and return DelayInfo object
       return {
         stationCode,
         destination: 'LON',
         delayedCount,
         disruptionType,
-        timestamp: new Date()
+        timestamp: new Date(),
+        originName,
+        destinationName,
+        delayReason
       }
       
     } catch (error) {

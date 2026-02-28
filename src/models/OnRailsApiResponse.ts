@@ -1,9 +1,25 @@
 /**
+ * Represents a location in the OnRails API response.
+ */
+export interface Location {
+  /** Location name (e.g., "Exeter St Davids") */
+  locationName: string
+  /** CRS code (e.g., "EXD") */
+  crs: string
+}
+
+/**
  * Represents a delayed train entry from the OnRails API.
  */
 export interface DelayedTrain {
   /** Delay/cancellation message */
   message: string
+  /** Origin locations */
+  origin?: Location[]
+  /** Destination locations */
+  destination?: Location[]
+  /** Reason for the delay */
+  delayReason?: string
   // Other fields exist but are not used
 }
 

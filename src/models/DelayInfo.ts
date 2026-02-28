@@ -23,4 +23,13 @@ export interface DelayInfo {
   
   /** When the delay was detected */
   timestamp: Date
+  
+  /** Origin location name (e.g., "Exeter St Davids") */
+  originName?: string
+  
+  /** Destination location name (e.g., "London Waterloo") */
+  destinationName?: string
+  
+  /** Reason for the delay */
+  delayReason?: string
 }

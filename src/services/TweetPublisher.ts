@@ -54,10 +54,16 @@ export class TweetPublisher implements ITweetPublisher {
    * Android: {androidLink}
    */
   private formatDelayTweet(delayInfo: DelayInfo): string {
-    const { stationCode, delayedCount, disruptionType } = delayInfo
+    const { stationCode, delayedCount, disruptionType, originName, destinationName, delayReason } = delayInfo
     
-    // Core message with emoji
-    const coreMessage = `🚨 Train ${disruptionType} detected: ${stationCode} → LON (${delayedCount} ${disruptionType})`
+    // Core message with emoji - use origin/destination names if available
+    let coreMessage: string
+    if (originName && destinationName && delayReason) {
+      coreMessage = `🚨 ${originName} to ${destinationName} delayed. ${delayReason}`
+    } else {
+      // Fallback to old format if data not available
+      coreMessage = `🚨 Train ${disruptionType} detected: ${stationCode} → LON (${delayedCount} ${disruptionType})`
+    }
     
     // Get hashtags for station
     const hashtags = this.config.getStationHashtags(stationCode)
