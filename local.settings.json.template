@@ -1,0 +1,23 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    
+    "ONRAILS_BASE_URL": "https://api.onrails.com.au/v1",
+    "ONRAILS_ACCESS_TOKEN": "your-onrails-access-token-here",
+    "ONRAILS_STATION_CODES": "BHM,MAN,GLC",
+    "ONRAILS_NUM_ROWS": "10",
+    
+    "TWITTER_CONSUMER_KEY": "your-twitter-consumer-key-here",
+    "TWITTER_CONSUMER_SECRET": "@Microsoft.KeyVault(SecretUri=https://your-keyvault.vault.azure.net/secrets/twitter-consumer-secret/)",
+    "TWITTER_ACCESS_TOKEN": "your-twitter-access-token-here",
+    "TWITTER_ACCESS_TOKEN_SECRET": "@Microsoft.KeyVault(SecretUri=https://your-keyvault.vault.azure.net/secrets/twitter-access-token-secret/)",
+    
+    "STATION_HASHTAGS": "{\"BHM\":[\"#BirminghamNewStreet\",\"#WestMidlandsRailway\"],\"MAN\":[\"#ManchesterPiccadilly\",\"#NorthernRail\"],\"GLC\":[\"#GlasgowCentral\",\"#ScotRail\"]}",
+    "IOS_APP_LINK": "https://apps.apple.com/app/onrails/id123456789",
+    "ANDROID_APP_LINK": "https://play.google.com/store/apps/details?id=com.onrails.app",
+    
+    "POLLING_SCHEDULE": "0 */5 * * * *"
+  }
+}
