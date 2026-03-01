@@ -102,7 +102,8 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
                 stateManager.updateState(stationCode, {
                   delayedCount: delayInfo.delayedCount,
                   lastChecked: new Date(),
-                  tweetedServiceIds: updatedServiceIds
+                  tweetedServiceIds: updatedServiceIds,
+                  stationName: delayInfo.originName
                 })
               }
             } else {
@@ -114,7 +115,8 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
             if (previousState && previousState.delayedCount > 0) {
               context.log(`Delays resolved for ${stationCode}`)
               
-              const success = await tweetPublisher.postResolutionTweet(stationCode)
+              const stationName = previousState.stationName || stationCode
+              const success = await tweetPublisher.postResolutionTweet(stationCode, stationName)
               if (success) {
                 tweetsPosted++
                 // Update state after successful tweet - clear tweeted service IDs

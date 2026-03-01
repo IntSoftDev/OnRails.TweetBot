@@ -29,13 +29,14 @@ export interface ITweetPublisher {
    * Post a tweet about resolved delays.
    * 
    * Tweet format:
-   * ✅ Delays resolved: {stationCode} → LON (service restored)
+   * ✅ Delays resolved: {stationName} → LON (service restored)
    * {hashtags}
    * iOS: {iOSLink}
    * Android: {androidLink}
    * 
    * @param stationCode - Three-letter station code
+   * @param stationName - Station location name (e.g., "East Croydon")
    * @returns true if tweet posted successfully, false if error occurred
    */
-  postResolutionTweet(stationCode: string): Promise<boolean>
+  postResolutionTweet(stationCode: string, stationName: string): Promise<boolean>
 }

@@ -62,10 +62,11 @@ export class TweetPublisher implements ITweetPublisher {
    * Post a tweet about resolved delays.
    * 
    * @param stationCode - Three-letter station code
+   * @param stationName - Station location name (e.g., "East Croydon")
    * @returns true if tweet posted successfully, false if error occurred
    */
-  async postResolutionTweet(stationCode: string): Promise<boolean> {
-    const tweetContent = this.formatResolutionTweet(stationCode)
+  async postResolutionTweet(stationCode: string, stationName: string): Promise<boolean> {
+    const tweetContent = this.formatResolutionTweet(stationCode, stationName)
     return this.postTweet(tweetContent)
   }
 
@@ -83,7 +84,7 @@ export class TweetPublisher implements ITweetPublisher {
    * Android: {androidLink}
    */
   private formatSingleTrainDelayTweet(delayInfo: DelayInfo, train: TrainDelay): string {
-    const { stationCode, originName } = delayInfo
+    const { originName } = delayInfo
     
     // Use std if available, otherwise use eta (estimated arrival as departure time)
     const scheduledTime = train.scheduledDeparture || train.estimatedArrival || ''
@@ -110,9 +111,11 @@ export class TweetPublisher implements ITweetPublisher {
     let line3 = ''
     if (train.isCancelled && train.cancelReason) {
       const mappedReason = this.config.getDelayReasonMapping(train.cancelReason)
+      console.log(`[DEBUG] Cancel reason mapping: "${train.cancelReason}" → "${mappedReason}"`)
       line3 = `📍 ${mappedReason}`
     } else if (!train.isCancelled && train.delayReason) {
       const mappedReason = this.config.getDelayReasonMapping(train.delayReason)
+      console.log(`[DEBUG] Delay reason mapping: "${train.delayReason}" → "${mappedReason}"`)
       line3 = `📍 ${mappedReason}`
     }
     
@@ -120,9 +123,8 @@ export class TweetPublisher implements ITweetPublisher {
     const originHashtag = originName ? `#${originName.replace(/\s+/g, '')}` : ''
     const destinationHashtag = train.destinationName ? `#${train.destinationName.replace(/\s+/g, '')}` : ''
     const operatorHashtag = train.operatorCode ? this.config.getOperatorHashtag(train.operatorCode) : ''
-    const stationHashtags = this.config.getStationHashtags(stationCode)
     
-    const allHashtags = [originHashtag, destinationHashtag, operatorHashtag, ...stationHashtags].filter(tag => tag.length > 0)
+    const allHashtags = [originHashtag, destinationHashtag, operatorHashtag].filter(tag => tag.length > 0)
     const hashtagLine = allHashtags.length > 0 ? allHashtags.join(' ') : ''
     
     // App links section
@@ -207,28 +209,35 @@ export class TweetPublisher implements ITweetPublisher {
    * Format a resolution tweet with all components.
    * 
    * Format:
-   * ✅ Delays resolved: {stationCode} → LON (service restored)
+   * ✅ {stationName} delays resolved
+   * 
    * {hashtags}
+   * 
+   * Track live with the On Rails app & widget
    * iOS: {iOSLink}
    * Android: {androidLink}
    */
-  private formatResolutionTweet(stationCode: string): string {
-    // Core message with emoji
-    const coreMessage = `✅ Delays resolved: ${stationCode} → LON (service restored)`
+  private formatResolutionTweet(_stationCode: string, stationName: string): string {
+    // Line 1: Resolution message
+    const line1 = `✅ ${stationName} delays resolved`
     
-    // Get hashtags for station
-    const hashtags = this.config.getStationHashtags(stationCode)
-    const hashtagLine = hashtags.length > 0 ? hashtags.join(' ') : ''
+    // Hashtags - just origin hashtag
+    const originHashtag = stationName ? `#${stationName.replace(/\s+/g, '')}` : ''
+    const hashtagLine = originHashtag
     
-    // Get app links
+    // App links section
     const iosLink = this.config.getIOSAppLink()
     const androidLink = this.config.getAndroidAppLink()
     
-    const iosLine = iosLink ? `iOS: ${iosLink}` : ''
-    const androidLine = androidLink ? `Android: ${androidLink}` : ''
+    const appSection = []
+    if (iosLink || androidLink) {
+      appSection.push('Track live with the On Rails app & widget')
+      if (iosLink) appSection.push(`iOS: ${iosLink}`)
+      if (androidLink) appSection.push(`Android: ${androidLink}`)
+    }
     
     // Combine all parts
-    const parts = [coreMessage, hashtagLine, iosLine, androidLine].filter(part => part.length > 0)
+    const parts = [line1, '', hashtagLine, '', ...appSection].filter(part => part.length > 0)
     return parts.join('\n')
   }
 
@@ -377,9 +386,17 @@ export class TweetPublisher implements ITweetPublisher {
         const status = error.response.status
         const data = JSON.stringify(error.response.data)
         
-        if (status === 403 && data.includes('duplicate content')) {
-          // Twitter's duplicate detection - this is expected behavior
-          console.log(`[INFO] Tweet skipped - Twitter detected duplicate content (this is normal)`)
+        if (status === 403) {
+          if (data.includes('duplicate content')) {
+            // Twitter's duplicate detection - this is expected behavior
+            console.log(`[INFO] Tweet skipped - Twitter detected duplicate content (this is normal)`)
+          } else if (data.includes('not permitted')) {
+            // Specific content or action blocked
+            console.error(`[ERROR] Twitter API blocked this action (403): ${data}`)
+            console.error(`[ERROR] This might be due to content filters, rate limits, or specific tweet content`)
+          } else {
+            console.error(`[ERROR] Twitter API client error (${status}): ${data}`)
+          }
         } else if (status >= 400 && status < 500) {
           console.error(`[ERROR] Twitter API client error (${status}): ${data}`)
         } else if (status >= 500) {

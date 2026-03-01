@@ -14,9 +14,8 @@
     "TWITTER_ACCESS_TOKEN": "your-twitter-access-token-here",
     "TWITTER_ACCESS_TOKEN_SECRET": "@Microsoft.KeyVault(SecretUri=https://your-keyvault.vault.azure.net/secrets/twitter-access-token-secret/)",
     
-    "STATION_HASHTAGS": "{\"BHM\":[\"#BirminghamNewStreet\",\"#WestMidlandsRailway\"],\"MAN\":[\"#ManchesterPiccadilly\",\"#NorthernRail\"],\"GLC\":[\"#GlasgowCentral\",\"#ScotRail\"]}",
-    "OPERATOR_HASHTAGS": "{\"SW\":\"#SWR\",\"GW\":\"#GWR\",\"SE\":\"#SoutheasternRailway\",\"SN\":\"#SouthernRailway\",\"TL\":\"#Thameslink\",\"GR\":\"#LNER\"}",
-    "DELAY_REASON_MAPPINGS": "{\"late running train being in front\":\"Late-running train ahead\",\"trespassers on the railway\":\"Trespassers on line\",\"shortage of train crew\":\"Staff shortage\",\"earlier broken down train\":\"Earlier breakdown\",\"signal failure\":\"Signal failure\",\"track fault\":\"Track fault\"}",
+    "OPERATOR_HASHTAGS": "{\"SW\":\"#SWR\",\"GW\":\"#GWR\",\"SE\":\"#Southeastern\",\"SN\":\"#SouthernRail\",\"TL\":\"#Thameslink\",\"GR\":\"#LNER\",\"GX\":\"#GatwickExpress\"}",
+    "DELAY_REASON_MAPPINGS": "{\"late running train being in front\":\"Late-running train ahead\",\"trespassers on the railway\":\"Trespassers on line\",\"shortage of train crew\":\"Staff shortage\",\"earlier broken down train\":\"Earlier breakdown\",\"signal failure\":\"Signal failure\",\"track fault\":\"Track fault\",\"urgent repairs to the railway\":\"Urgent track repairs\"}",
     "IOS_APP_LINK": "https://apple.co/4bPigEE",
     "ANDROID_APP_LINK": "https://goo.gl/18xEYa",
     
