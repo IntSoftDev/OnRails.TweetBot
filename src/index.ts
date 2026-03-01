@@ -5,6 +5,9 @@ import { StateManager } from './services/StateManager'
 import { TweetPublisher } from './services/TweetPublisher'
 import { OAuthAuthenticator } from './services/OAuthAuthenticator'
 
+// Persistent state manager instance (survives across function executions)
+const stateManager = new StateManager()
+
 /**
  * Azure Timer Function for monitoring train delays and posting tweets.
  * 
@@ -18,7 +21,7 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
     // Initialize services
     const config = new ConfigurationService()
     const delayMonitor = new DelayMonitor(config)
-    const stateManager = new StateManager()
+    // Use the persistent state manager instance
     
     // Initialize OAuth authenticator
     const oauth = new OAuthAuthenticator(
@@ -58,14 +61,52 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
             delaysDetected++
             context.log(`Delays detected for ${stationCode}: ${delayInfo.delayedCount} ${delayInfo.disruptionType}`)
             
-            const success = await tweetPublisher.postDelayTweet(delayInfo)
-            if (success) {
-              tweetsPosted++
-              // Update state after successful tweet
-              stateManager.updateState(stationCode, {
-                delayedCount: delayInfo.delayedCount,
-                lastChecked: new Date()
-              })
+            // Get previous state to check which trains we've already tweeted about
+            const previousState = stateManager.getPreviousState(stationCode)
+            const tweetedServiceIds = previousState?.tweetedServiceIds || new Set<string>()
+            
+            context.log(`[DEBUG] Previous state for ${stationCode}:`, {
+              delayedCount: previousState?.delayedCount,
+              tweetedServiceIds: Array.from(tweetedServiceIds)
+            })
+            
+            context.log(`[DEBUG] Current trains for ${stationCode}:`, delayInfo.trains?.map(t => ({
+              serviceId: t.serviceId,
+              destination: t.destinationName,
+              scheduledDeparture: t.scheduledDeparture,
+              delayMinutes: t.delayMinutes
+            })))
+            
+            // Filter to only new trains we haven't tweeted about
+            const newTrains = delayInfo.trains?.filter(train => !tweetedServiceIds.has(train.serviceId)) || []
+            
+            context.log(`[DEBUG] New trains to tweet about: ${newTrains.length}`)
+            
+            if (newTrains.length > 0) {
+              // Create a modified delayInfo with only new trains
+              const newDelayInfo = {
+                ...delayInfo,
+                trains: newTrains,
+                delayedCount: newTrains.length
+              }
+              
+              const success = await tweetPublisher.postDelayTweet(newDelayInfo)
+              if (success) {
+                tweetsPosted += newTrains.length
+                
+                // Add new service IDs to the set
+                const updatedServiceIds = new Set(tweetedServiceIds)
+                newTrains.forEach(train => updatedServiceIds.add(train.serviceId))
+                
+                // Update state after successful tweet
+                stateManager.updateState(stationCode, {
+                  delayedCount: delayInfo.delayedCount,
+                  lastChecked: new Date(),
+                  tweetedServiceIds: updatedServiceIds
+                })
+              }
+            } else {
+              context.log(`No new trains to tweet about for ${stationCode}`)
             }
           } else {
             // No delays but state changed (resolution)
@@ -76,10 +117,11 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               const success = await tweetPublisher.postResolutionTweet(stationCode)
               if (success) {
                 tweetsPosted++
-                // Update state after successful tweet
+                // Update state after successful tweet - clear tweeted service IDs
                 stateManager.updateState(stationCode, {
                   delayedCount: 0,
-                  lastChecked: new Date()
+                  lastChecked: new Date(),
+                  tweetedServiceIds: new Set<string>()
                 })
               }
             }

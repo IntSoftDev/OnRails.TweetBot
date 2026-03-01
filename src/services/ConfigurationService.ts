@@ -148,6 +148,25 @@ export class ConfigurationService implements IConfigurationService {
     return mapping[stationCode] || []
   }
   
+  getOperatorHashtag(operatorCode: string): string {
+    const cacheKey = 'OPERATOR_HASHTAGS:parsed'
+    
+    // Check cache for parsed mapping
+    if (!this.cache.has(cacheKey)) {
+      const hashtagsJson = this.getOptionalConfig('OPERATOR_HASHTAGS', '{}')
+      
+      try {
+        const mapping = JSON.parse(hashtagsJson)
+        this.cache.set(cacheKey, mapping)
+      } catch (error) {
+        throw new ConfigurationError('OPERATOR_HASHTAGS must be valid JSON')
+      }
+    }
+    
+    const mapping = this.cache.get(cacheKey)
+    return mapping[operatorCode] || ''
+  }
+  
   getIOSAppLink(): string {
     return this.getOptionalConfig('IOS_APP_LINK')
   }

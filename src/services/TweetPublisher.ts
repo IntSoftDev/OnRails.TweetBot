@@ -2,7 +2,7 @@ import axios from 'axios'
 import { ITweetPublisher } from '../models/ITweetPublisher'
 import { IConfigurationService } from '../models/IConfigurationService'
 import { IOAuthAuthenticator } from '../models/IOAuthAuthenticator'
-import { DelayInfo } from '../models/DelayInfo'
+import { DelayInfo, TrainDelay } from '../models/DelayInfo'
 
 /**
  * Service for publishing tweets to Twitter/X.
@@ -23,14 +23,39 @@ export class TweetPublisher implements ITweetPublisher {
   ) {}
 
   /**
-   * Post a tweet about detected delays.
+   * Post tweets about detected delays (one tweet per delayed train).
    * 
    * @param delayInfo - Information about the detected delays
-   * @returns true if tweet posted successfully, false if error occurred
+   * @returns true if all tweets posted successfully, false if any error occurred
    */
   async postDelayTweet(delayInfo: DelayInfo): Promise<boolean> {
-    const tweetContent = this.formatDelayTweet(delayInfo)
-    return this.postTweet(tweetContent)
+    // If we have individual train data, post one tweet per train
+    if (delayInfo.trains && delayInfo.trains.length > 0) {
+      let allSuccess = true
+      
+      for (const train of delayInfo.trains) {
+        console.log(`[DEBUG] Train data:`, {
+          serviceId: train.serviceId,
+          scheduledDeparture: train.scheduledDeparture,
+          destinationName: train.destinationName,
+          delayMinutes: train.delayMinutes,
+          operatorCode: train.operatorCode,
+          isCancelled: train.isCancelled
+        })
+        
+        const tweetContent = this.formatSingleTrainDelayTweet(delayInfo, train)
+        const success = await this.postTweet(tweetContent)
+        if (!success) {
+          allSuccess = false
+        }
+      }
+      
+      return allSuccess
+    } else {
+      // Fallback to old format if no train data
+      const tweetContent = this.formatDelayTweet(delayInfo)
+      return this.postTweet(tweetContent)
+    }
   }
 
   /**
@@ -45,21 +70,117 @@ export class TweetPublisher implements ITweetPublisher {
   }
 
   /**
+   * Format a single train delay tweet.
+   * 
+   * Format for delays:
+   * {std} {originName} to {destinationName} delayed by {n} mins. {reason}
+   * 
+   * Format for cancellations:
+   * {std} {originName} to {destinationName} cancelled. {reason}
+   * 
+   * {hashtags}
+   * iOS: {iOSLink}
+   * Android: {androidLink}
+   */
+  private formatSingleTrainDelayTweet(delayInfo: DelayInfo, train: TrainDelay): string {
+    const { stationCode, originName } = delayInfo
+    
+    // Core message with time, origin, destination
+    // Use std if available, otherwise use eta (estimated arrival as departure time)
+    const scheduledTime = train.scheduledDeparture || train.estimatedArrival || ''
+    const timePrefix = scheduledTime ? `${scheduledTime} ` : ''
+    
+    console.log(`[DEBUG] Formatting tweet - std: "${train.scheduledDeparture}", eta: "${train.estimatedArrival}", timePrefix: "${timePrefix}", delayMinutes: ${train.delayMinutes}`)
+    
+    // Create hashtags from origin and destination (remove spaces)
+    const originHashtag = originName ? `#${originName.replace(/\s+/g, '')}` : ''
+    const destinationHashtag = train.destinationName ? `#${train.destinationName.replace(/\s+/g, '')}` : ''
+    
+    // Get operator hashtag (only if operatorCode exists and mapping is configured)
+    const operatorHashtag = train.operatorCode ? this.config.getOperatorHashtag(train.operatorCode) : ''
+    
+    // Get configured hashtags for station
+    const stationHashtags = this.config.getStationHashtags(stationCode)
+    
+    // Combine all hashtags: origin, destination, operator (if mapped), then station hashtags
+    // Filter out empty strings to avoid adding empty hashtags
+    const allHashtags = [originHashtag, destinationHashtag, operatorHashtag, ...stationHashtags].filter(tag => tag.length > 0)
+    const hashtagLine = allHashtags.length > 0 ? allHashtags.join(' ') : ''
+    
+    // Get app links
+    const iosLink = this.config.getIOSAppLink()
+    const androidLink = this.config.getAndroidAppLink()
+    
+    const iosLine = iosLink ? `iOS: ${iosLink}` : ''
+    const androidLine = androidLink ? `Android: ${androidLink}` : ''
+    
+    // Build core message with reason first
+    let coreMessage: string
+    if (train.isCancelled) {
+      // Cancellation format
+      const reason = train.cancelReason ? ` ${train.cancelReason}` : ''
+      // Add period at end if reason doesn't already end with punctuation
+      const reasonWithPeriod = reason && !reason.match(/[.!?]$/) ? `${reason}.` : reason
+      coreMessage = `${timePrefix}${originName} to ${train.destinationName} cancelled.${reasonWithPeriod}`
+    } else {
+      // Delay format - only show delay minutes if we calculated it (delayMinutes > 0)
+      const delayText = train.delayMinutes > 0 ? ` delayed by ${train.delayMinutes} mins.` : ' delayed.'
+      const reason = train.delayReason ? ` ${train.delayReason}` : ''
+      // Add period at end if reason doesn't already end with punctuation
+      const reasonWithPeriod = reason && !reason.match(/[.!?]$/) ? `${reason}.` : reason
+      coreMessage = `${timePrefix}${originName} to ${train.destinationName}${delayText}${reasonWithPeriod}`
+    }
+    
+    // Combine all parts and check length
+    let parts = [coreMessage, hashtagLine, iosLine, androidLine].filter(part => part.length > 0)
+    let fullTweet = parts.join('\n')
+    
+    // If exceeds limit, remove the reason and try again
+    if (fullTweet.length > this.MAX_TWEET_LENGTH) {
+      if (train.isCancelled) {
+        // Cancellation without reason
+        coreMessage = `${timePrefix}${originName} to ${train.destinationName} cancelled.`
+      } else {
+        // Delay without reason
+        const delayText = train.delayMinutes > 0 ? ` delayed by ${train.delayMinutes} mins.` : ' delayed.'
+        coreMessage = `${timePrefix}${originName} to ${train.destinationName}${delayText}`
+      }
+      
+      parts = [coreMessage, hashtagLine, iosLine, androidLine].filter(part => part.length > 0)
+      fullTweet = parts.join('\n')
+    }
+    
+    return fullTweet
+  }
+
+  /**
    * Format a delay tweet with all components.
    * 
    * Format:
-   * 🚨 Train {disruption_type} detected: {stationCode} → LON ({count} {disruption_type})
+   * 🚨 {originName} delays:
+   * {time} to {destination} delayed by {n} mins. {reason}
+   * {time} to {destination} delayed by {n} mins. {reason}
    * {hashtags}
    * iOS: {iOSLink}
    * Android: {androidLink}
    */
   private formatDelayTweet(delayInfo: DelayInfo): string {
-    const { stationCode, delayedCount, disruptionType, originName, destinationName, delayReason } = delayInfo
+    const { stationCode, delayedCount, disruptionType, originName, trains } = delayInfo
     
-    // Core message with emoji - use origin/destination names if available
+    // Core message with emoji - use trains array if available
     let coreMessage: string
-    if (originName && destinationName && delayReason) {
-      coreMessage = `🚨 ${originName} to ${destinationName} delayed. ${delayReason}`
+    if (originName && trains && trains.length > 0) {
+      // Header with station name
+      const header = `🚨 ${originName} delays:`
+      
+      // Format each train delay
+      const trainLines = trains.map(train => {
+        const timePrefix = train.scheduledDeparture ? `${train.scheduledDeparture} ` : ''
+        const delayInfo = train.delayMinutes > 0 ? ` delayed by ${train.delayMinutes} mins.` : ' delayed.'
+        return `${timePrefix}to ${train.destinationName}${delayInfo} ${train.delayReason}`
+      })
+      
+      coreMessage = [header, ...trainLines].join('\n')
     } else {
       // Fallback to old format if data not available
       coreMessage = `🚨 Train ${disruptionType} detected: ${stationCode} → LON (${delayedCount} ${disruptionType})`
@@ -127,6 +248,9 @@ export class TweetPublisher implements ITweetPublisher {
         return true
       }
       
+      // Log tweet content before posting
+      console.log(`[DEBUG] Posting tweet (${finalContent.length} chars):\n${finalContent}`)
+      
       // Generate OAuth Authorization header
       const authHeader = this.oauth.generateAuthHeader('POST', this.TWITTER_API_URL, {})
       
@@ -145,6 +269,7 @@ export class TweetPublisher implements ITweetPublisher {
       // Check for successful response
       if (response.status === 200 || response.status === 201) {
         console.log(`[INFO] Tweet posted successfully`)
+        console.log(`[DEBUG] Twitter API response:`, JSON.stringify(response.data, null, 2))
         return true
       }
       
@@ -251,7 +376,10 @@ export class TweetPublisher implements ITweetPublisher {
         const status = error.response.status
         const data = JSON.stringify(error.response.data)
         
-        if (status >= 400 && status < 500) {
+        if (status === 403 && data.includes('duplicate content')) {
+          // Twitter's duplicate detection - this is expected behavior
+          console.log(`[INFO] Tweet skipped - Twitter detected duplicate content (this is normal)`)
+        } else if (status >= 400 && status < 500) {
           console.error(`[ERROR] Twitter API client error (${status}): ${data}`)
         } else if (status >= 500) {
           console.error(`[ERROR] Twitter API server error (${status}): ${data}`)

@@ -38,6 +38,9 @@ export interface IConfigurationService {
   /** Get hashtags for a specific station code */
   getStationHashtags(stationCode: string): string[]
   
+  /** Get hashtag for a specific operator code */
+  getOperatorHashtag(operatorCode: string): string
+  
   /** Get iOS app link */
   getIOSAppLink(): string
   

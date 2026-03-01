@@ -4,6 +4,7 @@
  * Invariants:
  * - delayedCount must be >= 0
  * - lastChecked must not be in the future
+ * - tweetedServiceIds contains service IDs that have been tweeted about
  */
 export interface DelayState {
   /** Number of delays in last check (0 = no delays) */
@@ -11,4 +12,7 @@ export interface DelayState {
   
   /** Timestamp of last check */
   lastChecked: Date
+  
+  /** Set of service IDs that have been tweeted about */
+  tweetedServiceIds?: Set<string>
 }

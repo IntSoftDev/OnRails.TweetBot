@@ -29,6 +29,9 @@ export interface Configuration {
     /** Mapping of station codes to hashtags */
     stationHashtags: Record<string, string[]>
     
+    /** Mapping of operator codes to hashtags (e.g., "SW" -> "#SWR") */
+    operatorHashtags: Record<string, string>
+    
     /** iOS app link */
     iOSAppLink: string
     

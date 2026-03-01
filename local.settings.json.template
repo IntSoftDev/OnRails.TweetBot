@@ -15,6 +15,7 @@
     "TWITTER_ACCESS_TOKEN_SECRET": "@Microsoft.KeyVault(SecretUri=https://your-keyvault.vault.azure.net/secrets/twitter-access-token-secret/)",
     
     "STATION_HASHTAGS": "{\"BHM\":[\"#BirminghamNewStreet\",\"#WestMidlandsRailway\"],\"MAN\":[\"#ManchesterPiccadilly\",\"#NorthernRail\"],\"GLC\":[\"#GlasgowCentral\",\"#ScotRail\"]}",
+    "OPERATOR_HASHTAGS": "{\"SW\":\"#SWR\",\"GW\":\"#GWR\",\"SE\":\"#SoutheasternRailway\",\"SN\":\"#SouthernRailway\",\"TL\":\"#Thameslink\",\"GR\":\"#LNER\"}",
     "IOS_APP_LINK": "https://apps.apple.com/app/onrails/id123456789",
     "ANDROID_APP_LINK": "https://play.google.com/store/apps/details?id=com.onrails.app",
     

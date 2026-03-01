@@ -21,6 +21,32 @@ export class DelayMonitor implements IDelayMonitor {
   }
   
   /**
+   * Calculate delay in minutes between scheduled and estimated departure times.
+   * Handles midnight crossover (e.g., std "23:45", etd "00:10" = 25 minutes delay).
+   * 
+   * @param std - Scheduled departure time (e.g., "21:35")
+   * @param etd - Estimated departure time (e.g., "21:45" or "00:10")
+   * @returns Delay in minutes
+   */
+  private calculateDelayMinutes(std: string, etd: string): number {
+    // Parse time strings to minutes since midnight
+    const parseTime = (time: string): number => {
+      const [hours, minutes] = time.split(':').map(Number)
+      return hours * 60 + minutes
+    }
+    
+    const stdMinutes = parseTime(std)
+    let etdMinutes = parseTime(etd)
+    
+    // Handle midnight crossover: if etd is earlier in the day than std, add 24 hours
+    if (etdMinutes < stdMinutes) {
+      etdMinutes += 24 * 60
+    }
+    
+    return etdMinutes - stdMinutes
+  }
+  
+  /**
    * Check for delays at a specific station.
    * 
    * @param stationCode - Three-letter station code (e.g., "CLJ")
@@ -60,11 +86,46 @@ export class DelayMonitor implements IDelayMonitor {
       )
       const disruptionType = hasCancellations ? 'cancellations' : 'delays'
       
-      // Extract origin, destination, and delay reason from first delayed train
-      const firstTrain = delayedTrains[0]
-      const originName = firstTrain.origin?.[0]?.locationName
-      const destinationName = firstTrain.destination?.[0]?.locationName
-      const delayReason = firstTrain.delayReason
+      // Extract station location name (e.g., "Reading" for RDG)
+      const stationLocationName = data.locationName
+      
+      // Extract all delayed trains into TrainDelay array
+      const trains = delayedTrains.map(train => {
+        const serviceId = train.serviceID || `${train.std || train.sta}-${train.destination?.[0]?.crs || 'UNK'}`
+        const destinationName = train.destination?.[0]?.locationName || 'Unknown'
+        const scheduledDeparture = train.std || null
+        const scheduledArrival = train.sta || null
+        const estimatedArrival = train.eta || null
+        const isCancelled = train.isCancelled || false
+        const operatorCode = train.operatorCode || undefined
+        
+        // Get reason - use cancelReason if cancelled, otherwise delayReason
+        const delayReason = train.delayReason || undefined
+        const cancelReason = train.cancelReason || undefined
+        
+        // Calculate delay in minutes if not cancelled and we have the necessary data
+        let delayMinutes = 0
+        if (!isCancelled) {
+          // Only calculate delay if we have std and etd
+          if (train.std && train.etd && train.etd !== 'Cancelled') {
+            delayMinutes = this.calculateDelayMinutes(train.std, train.etd)
+          }
+          // If std/etd are null, don't calculate delay (delayMinutes stays 0)
+        }
+        
+        return {
+          serviceId,
+          destinationName,
+          scheduledDeparture,
+          scheduledArrival,
+          estimatedArrival,
+          delayMinutes,
+          delayReason,
+          isCancelled,
+          cancelReason,
+          operatorCode
+        }
+      })
       
       // Create and return DelayInfo object
       return {
@@ -73,9 +134,8 @@ export class DelayMonitor implements IDelayMonitor {
         delayedCount,
         disruptionType,
         timestamp: new Date(),
-        originName,
-        destinationName,
-        delayReason
+        originName: stationLocationName,
+        trains
       }
       
     } catch (error) {
