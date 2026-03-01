@@ -85,69 +85,70 @@ export class TweetPublisher implements ITweetPublisher {
   private formatSingleTrainDelayTweet(delayInfo: DelayInfo, train: TrainDelay): string {
     const { stationCode, originName } = delayInfo
     
-    // Core message with time, origin, destination
     // Use std if available, otherwise use eta (estimated arrival as departure time)
     const scheduledTime = train.scheduledDeparture || train.estimatedArrival || ''
-    const timePrefix = scheduledTime ? `${scheduledTime} ` : ''
     
-    console.log(`[DEBUG] Formatting tweet - std: "${train.scheduledDeparture}", eta: "${train.estimatedArrival}", timePrefix: "${timePrefix}", delayMinutes: ${train.delayMinutes}`)
+    console.log(`[DEBUG] Formatting tweet - std: "${train.scheduledDeparture}", eta: "${train.estimatedArrival}", timePrefix: "${scheduledTime}", delayMinutes: ${train.delayMinutes}`)
     
-    // Create hashtags from origin and destination (remove spaces)
+    // Choose icon based on cancellation status
+    const statusIcon = train.isCancelled ? '🚫' : '⚠️'
+    
+    // Line 1: Icon, time, origin → destination
+    const line1 = `${statusIcon} ${scheduledTime} ${originName} → ${train.destinationName}`
+    
+    // Line 2: Status with delay minutes (if available)
+    let line2: string
+    if (train.isCancelled) {
+      line2 = '🚫 Cancelled'
+    } else if (train.delayMinutes > 0) {
+      line2 = `⏱ Delayed ${train.delayMinutes} mins`
+    } else {
+      line2 = '⏱ Delayed'
+    }
+    
+    // Line 3: Reason (if available) - try to map to shorter version
+    let line3 = ''
+    if (train.isCancelled && train.cancelReason) {
+      const mappedReason = this.config.getDelayReasonMapping(train.cancelReason)
+      line3 = `📍 ${mappedReason}`
+    } else if (!train.isCancelled && train.delayReason) {
+      const mappedReason = this.config.getDelayReasonMapping(train.delayReason)
+      line3 = `📍 ${mappedReason}`
+    }
+    
+    // Hashtags
     const originHashtag = originName ? `#${originName.replace(/\s+/g, '')}` : ''
     const destinationHashtag = train.destinationName ? `#${train.destinationName.replace(/\s+/g, '')}` : ''
-    
-    // Get operator hashtag (only if operatorCode exists and mapping is configured)
     const operatorHashtag = train.operatorCode ? this.config.getOperatorHashtag(train.operatorCode) : ''
-    
-    // Get configured hashtags for station
     const stationHashtags = this.config.getStationHashtags(stationCode)
     
-    // Combine all hashtags: origin, destination, operator (if mapped), then station hashtags
-    // Filter out empty strings to avoid adding empty hashtags
     const allHashtags = [originHashtag, destinationHashtag, operatorHashtag, ...stationHashtags].filter(tag => tag.length > 0)
     const hashtagLine = allHashtags.length > 0 ? allHashtags.join(' ') : ''
     
-    // Get app links
+    // App links section
     const iosLink = this.config.getIOSAppLink()
     const androidLink = this.config.getAndroidAppLink()
     
-    const iosLine = iosLink ? `iOS: ${iosLink}` : ''
-    const androidLine = androidLink ? `Android: ${androidLink}` : ''
-    
-    // Build core message with reason first
-    let coreMessage: string
-    if (train.isCancelled) {
-      // Cancellation format
-      const reason = train.cancelReason ? ` ${train.cancelReason}` : ''
-      // Add period at end if reason doesn't already end with punctuation
-      const reasonWithPeriod = reason && !reason.match(/[.!?]$/) ? `${reason}.` : reason
-      coreMessage = `${timePrefix}${originName} to ${train.destinationName} cancelled.${reasonWithPeriod}`
-    } else {
-      // Delay format - only show delay minutes if we calculated it (delayMinutes > 0)
-      const delayText = train.delayMinutes > 0 ? ` delayed by ${train.delayMinutes} mins.` : ' delayed.'
-      const reason = train.delayReason ? ` ${train.delayReason}` : ''
-      // Add period at end if reason doesn't already end with punctuation
-      const reasonWithPeriod = reason && !reason.match(/[.!?]$/) ? `${reason}.` : reason
-      coreMessage = `${timePrefix}${originName} to ${train.destinationName}${delayText}${reasonWithPeriod}`
+    const appSection = []
+    if (iosLink || androidLink) {
+      // Different message based on cancellation status
+      const appMessage = train.isCancelled 
+        ? 'Replan with the On Rails app & live planner'
+        : 'Track live with the On Rails app & widget'
+      
+      appSection.push(appMessage)
+      if (iosLink) appSection.push(`iOS: ${iosLink}`)
+      if (androidLink) appSection.push(`Android: ${androidLink}`)
     }
     
-    // Combine all parts and check length
-    let parts = [coreMessage, hashtagLine, iosLine, androidLine].filter(part => part.length > 0)
+    // Combine all parts
+    const parts = [line1, line2, line3, '', hashtagLine, '', ...appSection].filter(part => part.length > 0)
     let fullTweet = parts.join('\n')
     
-    // If exceeds limit, remove the reason and try again
-    if (fullTweet.length > this.MAX_TWEET_LENGTH) {
-      if (train.isCancelled) {
-        // Cancellation without reason
-        coreMessage = `${timePrefix}${originName} to ${train.destinationName} cancelled.`
-      } else {
-        // Delay without reason
-        const delayText = train.delayMinutes > 0 ? ` delayed by ${train.delayMinutes} mins.` : ' delayed.'
-        coreMessage = `${timePrefix}${originName} to ${train.destinationName}${delayText}`
-      }
-      
-      parts = [coreMessage, hashtagLine, iosLine, androidLine].filter(part => part.length > 0)
-      fullTweet = parts.join('\n')
+    // If exceeds limit, try removing the reason line
+    if (fullTweet.length > this.MAX_TWEET_LENGTH && line3) {
+      const partsWithoutReason = [line1, line2, '', hashtagLine, '', ...appSection].filter(part => part.length > 0)
+      fullTweet = partsWithoutReason.join('\n')
     }
     
     return fullTweet

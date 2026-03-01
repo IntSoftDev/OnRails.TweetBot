@@ -32,6 +32,9 @@ export interface Configuration {
     /** Mapping of operator codes to hashtags (e.g., "SW" -> "#SWR") */
     operatorHashtags: Record<string, string>
     
+    /** Mapping of delay reason patterns to shortened versions */
+    delayReasonMappings: Record<string, string>
+    
     /** iOS app link */
     iOSAppLink: string
     

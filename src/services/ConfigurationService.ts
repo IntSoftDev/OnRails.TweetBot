@@ -167,6 +167,35 @@ export class ConfigurationService implements IConfigurationService {
     return mapping[operatorCode] || ''
   }
   
+  getDelayReasonMapping(delayReason: string): string {
+    const cacheKey = 'DELAY_REASON_MAPPINGS:parsed'
+    
+    // Check cache for parsed mapping
+    if (!this.cache.has(cacheKey)) {
+      const mappingsJson = this.getOptionalConfig('DELAY_REASON_MAPPINGS', '{}')
+      
+      try {
+        const mapping = JSON.parse(mappingsJson)
+        this.cache.set(cacheKey, mapping)
+      } catch (error) {
+        throw new ConfigurationError('DELAY_REASON_MAPPINGS must be valid JSON')
+      }
+    }
+    
+    const mapping = this.cache.get(cacheKey)
+    
+    // Try to find a matching pattern (case-insensitive partial match)
+    const lowerReason = delayReason.toLowerCase()
+    for (const [pattern, shortVersion] of Object.entries(mapping)) {
+      if (lowerReason.includes(pattern.toLowerCase())) {
+        return shortVersion as string
+      }
+    }
+    
+    // No mapping found, return original
+    return delayReason
+  }
+  
   getIOSAppLink(): string {
     return this.getOptionalConfig('IOS_APP_LINK')
   }

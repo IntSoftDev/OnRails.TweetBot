@@ -41,6 +41,9 @@ export interface IConfigurationService {
   /** Get hashtag for a specific operator code */
   getOperatorHashtag(operatorCode: string): string
   
+  /** Get shortened delay reason from mapping, or return original if no mapping exists */
+  getDelayReasonMapping(delayReason: string): string
+  
   /** Get iOS app link */
   getIOSAppLink(): string
   
