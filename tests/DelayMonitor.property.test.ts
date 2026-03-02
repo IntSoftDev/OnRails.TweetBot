@@ -18,20 +18,36 @@ describe('DelayMonitor - Property Tests', () => {
     baseUrl: string,
     accessToken: string,
     numRows: number
-  ): IConfigurationService => ({
-    getOnRailsBaseUrl: () => baseUrl,
-    getOnRailsAccessToken: () => accessToken,
-    getNumRows: () => numRows,
-    getStationCodes: () => [],
-    getPollingSchedule: () => '0 */5 * * * *',
-    getTwitterConsumerKey: () => 'key',
-    getTwitterConsumerSecret: () => 'secret',
-    getTwitterAccessToken: () => 'token',
-    getTwitterAccessTokenSecret: () => 'tokenSecret',
-    getStationHashtags: () => [],
-    getIOSAppLink: () => '',
-    getAndroidAppLink: () => ''
-  })
+  ): IConfigurationService => {
+    // Create a Proxy that returns 'PAD' for any station code
+    const routesProxy = new Proxy({}, {
+      get: (target, prop) => 'PAD' // Return PAD terminal for any station
+    })
+    
+    return {
+      getOnRailsBaseUrl: () => baseUrl,
+      getOnRailsAccessToken: () => accessToken,
+      getStationRoutes: () => routesProxy as Record<string, string>,
+      getDirectionSwitchTime: () => '15:00',
+      getActiveStartTime: () => '06:00',
+      getActiveEndTime: () => '21:00',
+      isWithinActiveHours: () => true,
+      isOutboundPeriod: () => true,
+      getNumRows: () => numRows,
+      getStationCodes: () => [],
+      getPollingSchedule: () => '0 */5 * * * *',
+      getTwitterConsumerKey: () => 'key',
+      getTwitterConsumerSecret: () => 'secret',
+      getTwitterAccessToken: () => 'token',
+      getTwitterAccessTokenSecret: () => 'tokenSecret',
+      getStationHashtags: () => [],
+      getOperatorHashtag: () => '',
+      getDelayReasonMapping: (reason: string) => reason,
+      getIOSAppLink: () => '',
+      getAndroidAppLink: () => '',
+      isDryRun: () => false
+    }
+  }
 
   beforeEach(() => {
     jest.clearAllMocks()
@@ -75,8 +91,10 @@ describe('DelayMonitor - Property Tests', () => {
             // Call checkDelays
             await monitor.checkDelays(stationCode)
 
-            // Verify URL format
-            const expectedUrl = `${baseUrl}/delays/${stationCode}/to/LON/${numRows}?accessToken=${accessToken}&expand=true`
+            // Verify URL format - now uses bidirectional routing
+            // During outbound period (before 15:00), URL is: {station}/to/{terminal}
+            // The mock returns 'PAD' as terminal for any station
+            const expectedUrl = `${baseUrl}/delays/${stationCode}/to/PAD/${numRows}?accessToken=${accessToken}&expand=true`
             expect(capturedUrl).toBe(expectedUrl)
           }
         ),

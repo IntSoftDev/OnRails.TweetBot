@@ -56,29 +56,92 @@ export class ConfigurationService implements IConfigurationService {
     return this.getRequiredConfig('ONRAILS_ACCESS_TOKEN')
   }
   
-  getStationCodes(): string[] {
-    const cacheKey = 'ONRAILS_STATION_CODES:parsed'
+  getStationRoutes(): Record<string, string> {
+    const cacheKey = 'STATION_ROUTES:parsed'
     
     // Check cache first
     if (this.cache.has(cacheKey)) {
       return this.cache.get(cacheKey)
     }
     
-    const codesString = this.getRequiredConfig('ONRAILS_STATION_CODES')
+    const routesJson = this.getRequiredConfig('STATION_ROUTES')
     
-    // Parse comma-separated list
-    const codes = codesString
-      .split(',')
-      .map(code => code.trim())
-      .filter(code => code.length > 0)
+    try {
+      const routes = JSON.parse(routesJson)
+      
+      if (Object.keys(routes).length === 0) {
+        throw new ConfigurationError('STATION_ROUTES must contain at least one route')
+      }
+      
+      // Cache the parsed object
+      this.cache.set(cacheKey, routes)
+      return routes
+    } catch (error) {
+      if (error instanceof ConfigurationError) {
+        throw error
+      }
+      throw new ConfigurationError('STATION_ROUTES must be valid JSON')
+    }
+  }
+  
+  getStationCodes(): string[] {
+    const cacheKey = 'STATION_CODES:derived'
     
-    if (codes.length === 0) {
-      throw new ConfigurationError('ONRAILS_STATION_CODES must contain at least one station code')
+    // Check cache first
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey)
     }
     
-    // Cache the parsed array
+    // Derive station codes from routes mapping
+    const routes = this.getStationRoutes()
+    const codes = Object.keys(routes)
+    
+    // Cache the derived array
     this.cache.set(cacheKey, codes)
     return codes
+  }
+  
+  getDirectionSwitchTime(): string {
+    return this.getOptionalConfig('DIRECTION_SWITCH_TIME', '15:00')
+  }
+  
+  getActiveStartTime(): string {
+    return this.getOptionalConfig('ACTIVE_START_TIME', '06:00')
+  }
+  
+  getActiveEndTime(): string {
+    return this.getOptionalConfig('ACTIVE_END_TIME', '21:00')
+  }
+  
+  /**
+   * Parse time string (HH:MM) to minutes since midnight.
+   */
+  private parseTimeToMinutes(time: string): number {
+    const [hours, minutes] = time.split(':').map(Number)
+    return hours * 60 + minutes
+  }
+  
+  /**
+   * Get current time in minutes since midnight (in local timezone).
+   */
+  private getCurrentTimeInMinutes(): number {
+    const now = new Date()
+    return now.getHours() * 60 + now.getMinutes()
+  }
+  
+  isWithinActiveHours(): boolean {
+    const currentMinutes = this.getCurrentTimeInMinutes()
+    const startMinutes = this.parseTimeToMinutes(this.getActiveStartTime())
+    const endMinutes = this.parseTimeToMinutes(this.getActiveEndTime())
+    
+    return currentMinutes >= startMinutes && currentMinutes < endMinutes
+  }
+  
+  isOutboundPeriod(): boolean {
+    const currentMinutes = this.getCurrentTimeInMinutes()
+    const switchMinutes = this.parseTimeToMinutes(this.getDirectionSwitchTime())
+    
+    return currentMinutes < switchMinutes
   }
   
   getNumRows(): number {

@@ -17,8 +17,17 @@ export interface Configuration {
     /** OnRails API access token */
     accessToken: string
     
-    /** List of station codes to monitor */
-    stationCodes: string[]
+    /** Mapping of station codes to their London terminal codes */
+    stationRoutes: Record<string, string>
+    
+    /** Time when direction switches from outbound to inbound (HH:MM format) */
+    directionSwitchTime: string
+    
+    /** Start of active monitoring period (HH:MM format) */
+    activeStartTime: string
+    
+    /** End of active monitoring period (HH:MM format) */
+    activeEndTime: string
     
     /** Number of rows to query from API */
     numRows: number

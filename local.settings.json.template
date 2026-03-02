@@ -6,8 +6,12 @@
     
     "ONRAILS_BASE_URL": "https://api.onrails.com.au/v1",
     "ONRAILS_ACCESS_TOKEN": "your-onrails-access-token-here",
-    "ONRAILS_STATION_CODES": "BHM,MAN,GLC",
     "ONRAILS_NUM_ROWS": "10",
+    
+    "STATION_ROUTES": "{\"WOK\":\"WAT\",\"SUR\":\"WAT\",\"BSK\":\"WAT\",\"GLD\":\"WAT\",\"WFJ\":\"WAT\",\"RDG\":\"PAD\",\"SLO\":\"PAD\",\"MAI\":\"PAD\",\"DID\":\"PAD\",\"TWY\":\"PAD\",\"ECR\":\"VIC\",\"GTW\":\"VIC\",\"BTN\":\"VIC\",\"HHE\":\"VIC\",\"SEV\":\"VIC\",\"ORP\":\"VIC\",\"TON\":\"VIC\",\"DFD\":\"LBG\",\"MKC\":\"EUS\",\"NMP\":\"EUS\",\"TRI\":\"EUS\",\"LUT\":\"STP\",\"BDM\":\"STP\",\"KET\":\"STP\",\"SVG\":\"KGX\"}",
+    "DIRECTION_SWITCH_TIME": "15:00",
+    "ACTIVE_START_TIME": "06:00",
+    "ACTIVE_END_TIME": "21:00",
     
     "TWITTER_CONSUMER_KEY": "your-twitter-consumer-key-here",
     "TWITTER_CONSUMER_SECRET": "@Microsoft.KeyVault(SecretUri=https://your-keyvault.vault.azure.net/secrets/twitter-consumer-secret/)",

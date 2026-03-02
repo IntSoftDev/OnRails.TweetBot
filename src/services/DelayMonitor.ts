@@ -47,18 +47,34 @@ export class DelayMonitor implements IDelayMonitor {
   }
   
   /**
-   * Check for delays at a specific station.
+   * Check for delays at a specific station with bidirectional routing.
    * 
-   * @param stationCode - Three-letter station code (e.g., "CLJ")
+   * @param stationCode - Three-letter station code (e.g., "RDG")
    * @returns DelayInfo if delays detected, null if no delays or error occurred
    */
   async checkDelays(stationCode: string): Promise<DelayInfo | null> {
     try {
-      // Construct API URL
+      // Get station routes and determine direction
+      const routes = this.config.getStationRoutes()
+      const terminalCode = routes[stationCode]
+      
+      if (!terminalCode) {
+        console.error(`[Error] No terminal mapping found for station ${stationCode}`)
+        return null
+      }
+      
+      // Determine origin and destination based on time of day
+      const isOutbound = this.config.isOutboundPeriod()
+      const originCode = isOutbound ? stationCode : terminalCode
+      const destinationCode = isOutbound ? terminalCode : stationCode
+      
+      // Construct API URL with bidirectional routing
       const baseUrl = this.config.getOnRailsBaseUrl()
       const accessToken = this.config.getOnRailsAccessToken()
       const numRows = this.config.getNumRows()
-      const url = `${baseUrl}/delays/${stationCode}/to/LON/${numRows}?accessToken=${accessToken}&expand=true`
+      const url = `${baseUrl}/delays/${originCode}/to/${destinationCode}/${numRows}?accessToken=${accessToken}&expand=true`
+      
+      console.log(`[DEBUG] Checking ${isOutbound ? 'outbound' : 'inbound'} route: ${originCode} → ${destinationCode}`)
       
       // Make HTTP GET request with 10-second timeout
       const response = await axios.get<OnRailsApiResponse>(url, {
@@ -128,9 +144,10 @@ export class DelayMonitor implements IDelayMonitor {
       })
       
       // Create and return DelayInfo object
+      // Use the origin station code as the stationCode (the one we're monitoring from)
       return {
-        stationCode,
-        destination: 'LON',
+        stationCode: originCode,
+        destination: destinationCode,
         delayedCount,
         disruptionType,
         timestamp: new Date(),

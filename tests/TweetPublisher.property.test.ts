@@ -22,6 +22,12 @@ describe('TweetPublisher - Property Tests', () => {
   ): IConfigurationService => ({
     getOnRailsBaseUrl: () => 'https://api.example.com',
     getOnRailsAccessToken: () => 'token',
+    getStationRoutes: () => ({ RDG: 'PAD', GTW: 'VIC' }),
+    getDirectionSwitchTime: () => '15:00',
+    getActiveStartTime: () => '06:00',
+    getActiveEndTime: () => '21:00',
+    isWithinActiveHours: () => true,
+    isOutboundPeriod: () => true,
     getNumRows: () => 10,
     getStationCodes: () => [],
     getPollingSchedule: () => '0 */5 * * * *',
@@ -30,8 +36,11 @@ describe('TweetPublisher - Property Tests', () => {
     getTwitterAccessToken: () => 'token',
     getTwitterAccessTokenSecret: () => 'tokenSecret',
     getStationHashtags: (code: string) => hashtags[code] || [],
+    getOperatorHashtag: () => '',
+    getDelayReasonMapping: (reason: string) => reason,
     getIOSAppLink: () => iosLink,
-    getAndroidAppLink: () => androidLink
+    getAndroidAppLink: () => androidLink,
+    isDryRun: () => false
   })
 
   // Mock OAuth authenticator
@@ -126,10 +135,10 @@ describe('TweetPublisher - Property Tests', () => {
               })
             })
 
-            await publisher.postResolutionTweet(stationCode)
+            await publisher.postResolutionTweet(stationCode, 'Test Station')
 
             // Verify tweet format
-            const expectedPattern = `✅ Delays resolved: ${stationCode} → LON (service restored)`
+            const expectedPattern = `✅ Test Station delays resolved`
             expect(capturedTweetText).toContain(expectedPattern)
           }
         ),
@@ -219,7 +228,7 @@ describe('TweetPublisher - Property Tests', () => {
               })
             })
 
-            await publisher.postResolutionTweet(stationCode)
+            await publisher.postResolutionTweet(stationCode, "Test Station")
 
             // Verify all hashtags are included (or at least first 2 if truncated)
             const includedHashtags = hashtags.filter(tag => capturedTweetText.includes(tag))
@@ -312,7 +321,7 @@ describe('TweetPublisher - Property Tests', () => {
               })
             })
 
-            await publisher.postResolutionTweet(stationCode)
+            await publisher.postResolutionTweet(stationCode, "Test Station")
 
             // Verify iOS link is included
             expect(capturedTweetText).toContain('iOS:')
@@ -413,7 +422,7 @@ describe('TweetPublisher - Property Tests', () => {
               })
             })
 
-            await publisher.postResolutionTweet(stationCode)
+            await publisher.postResolutionTweet(stationCode, "Test Station")
 
             // Verify character limit
             expect(capturedTweetText.length).toBeLessThanOrEqual(280)
@@ -516,7 +525,7 @@ describe('TweetPublisher - Property Tests', () => {
               })
             })
 
-            await publisher.postResolutionTweet(stationCode)
+            await publisher.postResolutionTweet(stationCode, "Test Station")
 
             // Verify essential information is preserved
             expect(capturedTweetText).toContain('✅') // Emoji
@@ -599,7 +608,7 @@ describe('TweetPublisher - Property Tests', () => {
               })
             })
 
-            await publisher.postResolutionTweet(stationCode)
+            await publisher.postResolutionTweet(stationCode, "Test Station")
 
             // Verify endpoint
             expect(capturedUrl).toBe('https://api.twitter.com/2/tweets')

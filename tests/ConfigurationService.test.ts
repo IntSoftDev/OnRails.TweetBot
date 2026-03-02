@@ -10,7 +10,7 @@ describe('ConfigurationService', () => {
     
     // Clear environment
     Object.keys(process.env).forEach(key => {
-      if (key.startsWith('OnRails:') || key.startsWith('Twitter:')) {
+      if (key.startsWith('ONRAILS_') || key.startsWith('TWITTER_') || key.startsWith('STATION_') || key.startsWith('DIRECTION_') || key.startsWith('ACTIVE_')) {
         delete process.env[key]
       }
     })
@@ -22,18 +22,18 @@ describe('ConfigurationService', () => {
   })
   
   describe('Required Configuration', () => {
-    it('should throw ConfigurationError when OnRails:BaseUrl is missing', () => {
+    it('should throw ConfigurationError when ONRAILS_BASE_URL is missing', () => {
       const service = new ConfigurationService()
       
       expect(() => service.getOnRailsBaseUrl()).toThrow(ConfigurationError)
-      expect(() => service.getOnRailsBaseUrl()).toThrow("Required configuration key 'OnRails:BaseUrl' is missing or empty")
+      expect(() => service.getOnRailsBaseUrl()).toThrow("Required configuration key 'ONRAILS_BASE_URL' is missing or empty")
     })
     
-    it('should throw ConfigurationError when OnRails:AccessToken is missing', () => {
+    it('should throw ConfigurationError when ONRAILS_ACCESS_TOKEN is missing', () => {
       const service = new ConfigurationService()
       
       expect(() => service.getOnRailsAccessToken()).toThrow(ConfigurationError)
-      expect(() => service.getOnRailsAccessToken()).toThrow("Required configuration key 'OnRails:AccessToken' is missing or empty")
+      expect(() => service.getOnRailsAccessToken()).toThrow("Required configuration key 'ONRAILS_ACCESS_TOKEN' is missing or empty")
     })
     
     it('should throw ConfigurationError when Twitter credentials are missing', () => {
@@ -46,12 +46,12 @@ describe('ConfigurationService', () => {
     })
     
     it('should return configuration values when they are set', () => {
-      process.env['OnRails:BaseUrl'] = 'https://onrails.azurewebsites.net'
-      process.env['OnRails:AccessToken'] = 'test-token'
-      process.env['Twitter:ConsumerKey'] = 'consumer-key'
-      process.env['Twitter:ConsumerSecret'] = 'consumer-secret'
-      process.env['Twitter:AccessToken'] = 'access-token'
-      process.env['Twitter:AccessTokenSecret'] = 'access-token-secret'
+      process.env['ONRAILS_BASE_URL'] = 'https://onrails.azurewebsites.net'
+      process.env['ONRAILS_ACCESS_TOKEN'] = 'test-token'
+      process.env['TWITTER_CONSUMER_KEY'] = 'consumer-key'
+      process.env['TWITTER_CONSUMER_SECRET'] = 'consumer-secret'
+      process.env['TWITTER_ACCESS_TOKEN'] = 'access-token'
+      process.env['TWITTER_ACCESS_TOKEN_SECRET'] = 'access-token-secret'
       
       const service = new ConfigurationService()
       
@@ -64,47 +64,60 @@ describe('ConfigurationService', () => {
     })
   })
   
+  describe('Station Routes', () => {
+    it('should throw ConfigurationError when STATION_ROUTES is missing', () => {
+      const service = new ConfigurationService()
+      
+      expect(() => service.getStationRoutes()).toThrow(ConfigurationError)
+      expect(() => service.getStationRoutes()).toThrow("Required configuration key 'STATION_ROUTES' is missing or empty")
+    })
+    
+    it('should throw ConfigurationError when STATION_ROUTES is empty', () => {
+      process.env['STATION_ROUTES'] = '{}'
+      const service = new ConfigurationService()
+      
+      expect(() => service.getStationRoutes()).toThrow(ConfigurationError)
+      expect(() => service.getStationRoutes()).toThrow('STATION_ROUTES must contain at least one route')
+    })
+    
+    it('should throw ConfigurationError when STATION_ROUTES is invalid JSON', () => {
+      process.env['STATION_ROUTES'] = 'not-valid-json'
+      const service = new ConfigurationService()
+      
+      expect(() => service.getStationRoutes()).toThrow(ConfigurationError)
+      expect(() => service.getStationRoutes()).toThrow('STATION_ROUTES must be valid JSON')
+    })
+    
+    it('should parse JSON station routes', () => {
+      process.env['STATION_ROUTES'] = '{"RDG":"PAD","GTW":"VIC","MKC":"EUS"}'
+      const service = new ConfigurationService()
+      
+      const routes = service.getStationRoutes()
+      expect(routes).toEqual({ RDG: 'PAD', GTW: 'VIC', MKC: 'EUS' })
+    })
+    
+    it('should cache parsed station routes', () => {
+      process.env['STATION_ROUTES'] = '{"RDG":"PAD"}'
+      const service = new ConfigurationService()
+      
+      const routes1 = service.getStationRoutes()
+      const routes2 = service.getStationRoutes()
+      
+      expect(routes1).toBe(routes2) // Same reference = cached
+    })
+  })
+  
   describe('Station Codes', () => {
-    it('should throw ConfigurationError when OnRails:StationCodes is missing', () => {
-      const service = new ConfigurationService()
-      
-      expect(() => service.getStationCodes()).toThrow(ConfigurationError)
-      expect(() => service.getStationCodes()).toThrow("Required configuration key 'OnRails:StationCodes' is missing or empty")
-    })
-    
-    it('should throw ConfigurationError when OnRails:StationCodes is empty', () => {
-      process.env['OnRails:StationCodes'] = ''
-      const service = new ConfigurationService()
-      
-      expect(() => service.getStationCodes()).toThrow(ConfigurationError)
-    })
-    
-    it('should throw ConfigurationError when OnRails:StationCodes contains only whitespace', () => {
-      process.env['OnRails:StationCodes'] = '   ,  ,  '
-      const service = new ConfigurationService()
-      
-      expect(() => service.getStationCodes()).toThrow(ConfigurationError)
-      expect(() => service.getStationCodes()).toThrow('OnRails:StationCodes must contain at least one station code')
-    })
-    
-    it('should parse comma-separated station codes', () => {
-      process.env['OnRails:StationCodes'] = 'CLJ,BTN,RDG,GTW,HXX'
+    it('should derive station codes from routes', () => {
+      process.env['STATION_ROUTES'] = '{"RDG":"PAD","GTW":"VIC","MKC":"EUS"}'
       const service = new ConfigurationService()
       
       const codes = service.getStationCodes()
-      expect(codes).toEqual(['CLJ', 'BTN', 'RDG', 'GTW', 'HXX'])
+      expect(codes).toEqual(['RDG', 'GTW', 'MKC'])
     })
     
-    it('should trim whitespace from station codes', () => {
-      process.env['OnRails:StationCodes'] = ' CLJ , BTN , RDG '
-      const service = new ConfigurationService()
-      
-      const codes = service.getStationCodes()
-      expect(codes).toEqual(['CLJ', 'BTN', 'RDG'])
-    })
-    
-    it('should cache parsed station codes', () => {
-      process.env['OnRails:StationCodes'] = 'CLJ,BTN'
+    it('should cache derived station codes', () => {
+      process.env['STATION_ROUTES'] = '{"RDG":"PAD","GTW":"VIC"}'
       const service = new ConfigurationService()
       
       const codes1 = service.getStationCodes()
@@ -114,84 +127,202 @@ describe('ConfigurationService', () => {
     })
   })
   
+  describe('Time Configuration', () => {
+    it('should return default direction switch time', () => {
+      const service = new ConfigurationService()
+      
+      expect(service.getDirectionSwitchTime()).toBe('15:00')
+    })
+    
+    it('should return custom direction switch time', () => {
+      process.env['DIRECTION_SWITCH_TIME'] = '14:30'
+      const service = new ConfigurationService()
+      
+      expect(service.getDirectionSwitchTime()).toBe('14:30')
+    })
+    
+    it('should return default active start time', () => {
+      const service = new ConfigurationService()
+      
+      expect(service.getActiveStartTime()).toBe('06:00')
+    })
+    
+    it('should return custom active start time', () => {
+      process.env['ACTIVE_START_TIME'] = '07:00'
+      const service = new ConfigurationService()
+      
+      expect(service.getActiveStartTime()).toBe('07:00')
+    })
+    
+    it('should return default active end time', () => {
+      const service = new ConfigurationService()
+      
+      expect(service.getActiveEndTime()).toBe('21:00')
+    })
+    
+    it('should return custom active end time', () => {
+      process.env['ACTIVE_END_TIME'] = '22:00'
+      const service = new ConfigurationService()
+      
+      expect(service.getActiveEndTime()).toBe('22:00')
+    })
+  })
+  
+  describe('Active Hours Check', () => {
+    it('should return true when within active hours', () => {
+      process.env['ACTIVE_START_TIME'] = '06:00'
+      process.env['ACTIVE_END_TIME'] = '21:00'
+      const service = new ConfigurationService()
+      
+      // Mock current time to 10:00
+      const mockDate = new Date()
+      mockDate.setHours(10, 0, 0, 0)
+      jest.spyOn(global, 'Date').mockImplementation(() => mockDate as any)
+      
+      expect(service.isWithinActiveHours()).toBe(true)
+      
+      jest.restoreAllMocks()
+    })
+    
+    it('should return false when before active hours', () => {
+      process.env['ACTIVE_START_TIME'] = '06:00'
+      process.env['ACTIVE_END_TIME'] = '21:00'
+      const service = new ConfigurationService()
+      
+      // Mock current time to 05:00
+      const mockDate = new Date()
+      mockDate.setHours(5, 0, 0, 0)
+      jest.spyOn(global, 'Date').mockImplementation(() => mockDate as any)
+      
+      expect(service.isWithinActiveHours()).toBe(false)
+      
+      jest.restoreAllMocks()
+    })
+    
+    it('should return false when after active hours', () => {
+      process.env['ACTIVE_START_TIME'] = '06:00'
+      process.env['ACTIVE_END_TIME'] = '21:00'
+      const service = new ConfigurationService()
+      
+      // Mock current time to 22:00
+      const mockDate = new Date()
+      mockDate.setHours(22, 0, 0, 0)
+      jest.spyOn(global, 'Date').mockImplementation(() => mockDate as any)
+      
+      expect(service.isWithinActiveHours()).toBe(false)
+      
+      jest.restoreAllMocks()
+    })
+  })
+  
+  describe('Outbound Period Check', () => {
+    it('should return true when before direction switch time', () => {
+      process.env['DIRECTION_SWITCH_TIME'] = '15:00'
+      const service = new ConfigurationService()
+      
+      // Mock current time to 10:00
+      const mockDate = new Date()
+      mockDate.setHours(10, 0, 0, 0)
+      jest.spyOn(global, 'Date').mockImplementation(() => mockDate as any)
+      
+      expect(service.isOutboundPeriod()).toBe(true)
+      
+      jest.restoreAllMocks()
+    })
+    
+    it('should return false when after direction switch time', () => {
+      process.env['DIRECTION_SWITCH_TIME'] = '15:00'
+      const service = new ConfigurationService()
+      
+      // Mock current time to 16:00
+      const mockDate = new Date()
+      mockDate.setHours(16, 0, 0, 0)
+      jest.spyOn(global, 'Date').mockImplementation(() => mockDate as any)
+      
+      expect(service.isOutboundPeriod()).toBe(false)
+      
+      jest.restoreAllMocks()
+    })
+  })
+  
   describe('NumRows', () => {
-    it('should return default value of 10 when OnRails:NumRows is not set', () => {
+    it('should return default value of 10 when ONRAILS_NUM_ROWS is not set', () => {
       const service = new ConfigurationService()
       
       expect(service.getNumRows()).toBe(10)
     })
     
-    it('should parse OnRails:NumRows as integer', () => {
-      process.env['OnRails:NumRows'] = '25'
+    it('should parse ONRAILS_NUM_ROWS as integer', () => {
+      process.env['ONRAILS_NUM_ROWS'] = '25'
       const service = new ConfigurationService()
       
       expect(service.getNumRows()).toBe(25)
     })
     
-    it('should throw ConfigurationError when OnRails:NumRows is not a number', () => {
-      process.env['OnRails:NumRows'] = 'not-a-number'
+    it('should throw ConfigurationError when ONRAILS_NUM_ROWS is not a number', () => {
+      process.env['ONRAILS_NUM_ROWS'] = 'not-a-number'
       const service = new ConfigurationService()
       
       expect(() => service.getNumRows()).toThrow(ConfigurationError)
-      expect(() => service.getNumRows()).toThrow('OnRails:NumRows must be a positive integer')
+      expect(() => service.getNumRows()).toThrow('ONRAILS_NUM_ROWS must be a positive integer')
     })
     
-    it('should throw ConfigurationError when OnRails:NumRows is zero', () => {
-      process.env['OnRails:NumRows'] = '0'
+    it('should throw ConfigurationError when ONRAILS_NUM_ROWS is zero', () => {
+      process.env['ONRAILS_NUM_ROWS'] = '0'
       const service = new ConfigurationService()
       
       expect(() => service.getNumRows()).toThrow(ConfigurationError)
-      expect(() => service.getNumRows()).toThrow('OnRails:NumRows must be a positive integer')
+      expect(() => service.getNumRows()).toThrow('ONRAILS_NUM_ROWS must be a positive integer')
     })
     
-    it('should throw ConfigurationError when OnRails:NumRows is negative', () => {
-      process.env['OnRails:NumRows'] = '-5'
+    it('should throw ConfigurationError when ONRAILS_NUM_ROWS is negative', () => {
+      process.env['ONRAILS_NUM_ROWS'] = '-5'
       const service = new ConfigurationService()
       
       expect(() => service.getNumRows()).toThrow(ConfigurationError)
-      expect(() => service.getNumRows()).toThrow('OnRails:NumRows must be a positive integer')
+      expect(() => service.getNumRows()).toThrow('ONRAILS_NUM_ROWS must be a positive integer')
     })
   })
   
   describe('Polling Schedule', () => {
-    it('should return default CRON expression when OnRails:PollingSchedule is not set', () => {
+    it('should return default CRON expression when POLLING_SCHEDULE is not set', () => {
       const service = new ConfigurationService()
       
       expect(service.getPollingSchedule()).toBe('0 */5 * * * *')
     })
     
-    it('should return custom CRON expression when OnRails:PollingSchedule is set', () => {
-      process.env['OnRails:PollingSchedule'] = '0 */10 * * * *'
+    it('should return custom CRON expression when POLLING_SCHEDULE is set', () => {
+      process.env['POLLING_SCHEDULE'] = '0 */10 * * * *'
       const service = new ConfigurationService()
       
       expect(service.getPollingSchedule()).toBe('0 */10 * * * *')
     })
     
     it('should throw ConfigurationError when CRON expression does not have 6 parts', () => {
-      process.env['OnRails:PollingSchedule'] = '*/5 * * * *' // Only 5 parts
+      process.env['POLLING_SCHEDULE'] = '*/5 * * * *' // Only 5 parts
       const service = new ConfigurationService()
       
       expect(() => service.getPollingSchedule()).toThrow(ConfigurationError)
-      expect(() => service.getPollingSchedule()).toThrow('OnRails:PollingSchedule must be a valid CRON expression with 6 parts')
+      expect(() => service.getPollingSchedule()).toThrow('POLLING_SCHEDULE must be a valid CRON expression with 6 parts')
     })
   })
   
   describe('Station Hashtags', () => {
     it('should return empty array when no hashtags configured for station', () => {
-      process.env['OnRails:StationHashtags'] = '{}'
+      process.env['STATION_HASHTAGS'] = '{}'
       const service = new ConfigurationService()
       
       expect(service.getStationHashtags('CLJ')).toEqual([])
     })
     
-    it('should return empty array when OnRails:StationHashtags is not set', () => {
+    it('should return empty array when STATION_HASHTAGS is not set', () => {
       const service = new ConfigurationService()
       
       expect(service.getStationHashtags('CLJ')).toEqual([])
     })
     
     it('should parse JSON and return hashtags for station', () => {
-      process.env['OnRails:StationHashtags'] = '{"CLJ":["#SouthernRail","#Thameslink"],"BTN":["#SouthernRail"]}'
+      process.env['STATION_HASHTAGS'] = '{"CLJ":["#SouthernRail","#Thameslink"],"BTN":["#SouthernRail"]}'
       const service = new ConfigurationService()
       
       expect(service.getStationHashtags('CLJ')).toEqual(['#SouthernRail', '#Thameslink'])
@@ -199,12 +330,12 @@ describe('ConfigurationService', () => {
       expect(service.getStationHashtags('RDG')).toEqual([])
     })
     
-    it('should throw ConfigurationError when OnRails:StationHashtags is invalid JSON', () => {
-      process.env['OnRails:StationHashtags'] = 'not-valid-json'
+    it('should throw ConfigurationError when STATION_HASHTAGS is invalid JSON', () => {
+      process.env['STATION_HASHTAGS'] = 'not-valid-json'
       const service = new ConfigurationService()
       
       expect(() => service.getStationHashtags('CLJ')).toThrow(ConfigurationError)
-      expect(() => service.getStationHashtags('CLJ')).toThrow('OnRails:StationHashtags must be valid JSON')
+      expect(() => service.getStationHashtags('CLJ')).toThrow('STATION_HASHTAGS must be valid JSON')
     })
   })
   
@@ -222,14 +353,14 @@ describe('ConfigurationService', () => {
     })
     
     it('should return iOS app link when set', () => {
-      process.env['OnRails:iOSAppLink'] = 'https://apps.apple.com/app/onrails'
+      process.env['IOS_APP_LINK'] = 'https://apps.apple.com/app/onrails'
       const service = new ConfigurationService()
       
       expect(service.getIOSAppLink()).toBe('https://apps.apple.com/app/onrails')
     })
     
     it('should return Android app link when set', () => {
-      process.env['OnRails:AndroidAppLink'] = 'https://play.google.com/store/apps/details?id=com.onrails'
+      process.env['ANDROID_APP_LINK'] = 'https://play.google.com/store/apps/details?id=com.onrails'
       const service = new ConfigurationService()
       
       expect(service.getAndroidAppLink()).toBe('https://play.google.com/store/apps/details?id=com.onrails')
@@ -238,13 +369,13 @@ describe('ConfigurationService', () => {
   
   describe('Configuration Caching', () => {
     it('should cache configuration values after first load', () => {
-      process.env['OnRails:BaseUrl'] = 'https://onrails.azurewebsites.net'
+      process.env['ONRAILS_BASE_URL'] = 'https://onrails.azurewebsites.net'
       const service = new ConfigurationService()
       
       const url1 = service.getOnRailsBaseUrl()
       
       // Change environment variable
-      process.env['OnRails:BaseUrl'] = 'https://different-url.com'
+      process.env['ONRAILS_BASE_URL'] = 'https://different-url.com'
       
       const url2 = service.getOnRailsBaseUrl()
       

@@ -14,8 +14,26 @@ export interface IConfigurationService {
   /** Get OnRails API access token */
   getOnRailsAccessToken(): string
   
-  /** Get list of station codes to monitor */
+  /** Get mapping of station codes to their London terminal codes */
+  getStationRoutes(): Record<string, string>
+  
+  /** Get list of station codes from the routes mapping */
   getStationCodes(): string[]
+  
+  /** Get direction switch time (HH:MM format) */
+  getDirectionSwitchTime(): string
+  
+  /** Get active monitoring start time (HH:MM format) */
+  getActiveStartTime(): string
+  
+  /** Get active monitoring end time (HH:MM format) */
+  getActiveEndTime(): string
+  
+  /** Check if current time is within active monitoring period */
+  isWithinActiveHours(): boolean
+  
+  /** Check if current time is outbound period (before direction switch time) */
+  isOutboundPeriod(): boolean
   
   /** Get number of rows to query from API */
   getNumRows(): number

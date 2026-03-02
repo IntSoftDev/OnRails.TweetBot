@@ -20,6 +20,19 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
   try {
     // Initialize services
     const config = new ConfigurationService()
+    
+    // Check if we're within active monitoring hours (skip check in dry run mode)
+    if (!config.isDryRun() && !config.isWithinActiveHours()) {
+      const currentTime = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+      context.log(`Outside active hours (${config.getActiveStartTime()}-${config.getActiveEndTime()}). Current time: ${currentTime}. Skipping execution.`)
+      return
+    }
+    
+    // Log if running in dry run mode
+    if (config.isDryRun()) {
+      context.log('[DRY RUN MODE] Tweets will be logged but not posted to Twitter')
+    }
+    
     const delayMonitor = new DelayMonitor(config)
     // Use the persistent state manager instance
     
@@ -36,8 +49,11 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
     
     // Get list of station codes from configuration
     const stationCodes = config.getStationCodes()
+    const isOutbound = config.isOutboundPeriod()
+    const direction = isOutbound ? 'outbound' : 'inbound'
+    const currentTime = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
     
-    context.log(`Checking delays for ${stationCodes.length} stations: ${stationCodes.join(', ')}`)
+    context.log(`Checking delays for ${stationCodes.length} stations (${direction}, ${currentTime}): ${stationCodes.join(', ')}`)
     
     // Track execution statistics
     let stationsChecked = 0
