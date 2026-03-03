@@ -18,14 +18,28 @@ describe('DelayMonitor - Unit Tests', () => {
     getOnRailsAccessToken: () => 'test-token-123',
     getNumRows: () => 10,
     getStationCodes: () => ['CLJ', 'BTN', 'RDG'],
+    getStationRoutes: () => ({ CLJ: 'VIC', BTN: 'VIC', RDG: 'PAD' }),
+    getFixedRoutes: () => [],
+    getDirectionSwitchTime: () => '15:00',
+    getActiveStartTime: () => '06:00',
+    getActiveEndTime: () => '21:00',
+    isWithinActiveHours: () => true,
+    isOutboundPeriod: () => true,
     getPollingSchedule: () => '0 */5 * * * *',
     getTwitterConsumerKey: () => 'consumer-key',
     getTwitterConsumerSecret: () => 'consumer-secret',
     getTwitterAccessToken: () => 'access-token',
     getTwitterAccessTokenSecret: () => 'access-token-secret',
+    getBlueskyIdentifier: () => '',
+    getBlueskyAppPassword: () => '',
+    isBlueskyEnabled: () => false,
     getStationHashtags: () => [],
+    getOperatorHashtag: () => '',
+    getAirportHashtag: () => '',
+    getDelayReasonMapping: (reason: string) => reason,
     getIOSAppLink: () => 'https://ios.app',
-    getAndroidAppLink: () => 'https://android.app'
+    getAndroidAppLink: () => 'https://android.app',
+    isDryRun: () => false
   }
 
   let monitor: DelayMonitor

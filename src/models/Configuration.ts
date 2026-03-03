@@ -20,6 +20,9 @@ export interface Configuration {
     /** Mapping of station codes to their London terminal codes */
     stationRoutes: Record<string, string>
     
+    /** Array of fixed routes that don't switch direction (format: "ORIGIN:DESTINATION") */
+    fixedRoutes: string[]
+    
     /** Time when direction switches from outbound to inbound (HH:MM format) */
     directionSwitchTime: string
     
@@ -64,5 +67,17 @@ export interface Configuration {
     
     /** OAuth 1.0a Access Token Secret */
     accessTokenSecret: string
+  }
+  
+  /** Bluesky API configuration */
+  bluesky: {
+    /** Bluesky handle/identifier (e.g., user.bsky.social) */
+    identifier: string
+    
+    /** Bluesky app password */
+    appPassword: string
+    
+    /** Whether Bluesky posting is enabled */
+    enabled: boolean
   }
 }

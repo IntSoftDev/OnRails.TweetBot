@@ -84,6 +84,34 @@ export class ConfigurationService implements IConfigurationService {
     }
   }
   
+  getFixedRoutes(): string[] {
+    const cacheKey = 'FIXED_ROUTES:parsed'
+    
+    // Check cache first
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey)
+    }
+    
+    const routesJson = this.getOptionalConfig('FIXED_ROUTES', '[]')
+    
+    try {
+      const routes = JSON.parse(routesJson)
+      
+      if (!Array.isArray(routes)) {
+        throw new ConfigurationError('FIXED_ROUTES must be a JSON array')
+      }
+      
+      // Cache the parsed array
+      this.cache.set(cacheKey, routes)
+      return routes
+    } catch (error) {
+      if (error instanceof ConfigurationError) {
+        throw error
+      }
+      throw new ConfigurationError('FIXED_ROUTES must be valid JSON array')
+    }
+  }
+  
   getStationCodes(): string[] {
     const cacheKey = 'STATION_CODES:derived'
     
@@ -192,6 +220,30 @@ export class ConfigurationService implements IConfigurationService {
     return this.getRequiredConfig('TWITTER_ACCESS_TOKEN_SECRET')
   }
   
+  getBlueskyIdentifier(): string {
+    return this.getOptionalConfig('BLUESKY_IDENTIFIER', '')
+  }
+  
+  getBlueskyAppPassword(): string {
+    return this.getOptionalConfig('BLUESKY_APP_PASSWORD', '')
+  }
+  
+  isBlueskyEnabled(): boolean {
+    const cacheKey = 'BLUESKY_ENABLED:parsed'
+    
+    // Check cache first
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey)
+    }
+    
+    const enabledString = this.getOptionalConfig('BLUESKY_ENABLED', 'false')
+    const enabled = enabledString.toLowerCase() === 'true'
+    
+    // Cache the parsed boolean
+    this.cache.set(cacheKey, enabled)
+    return enabled
+  }
+  
   getStationHashtags(stationCode: string): string[] {
     const cacheKey = 'STATION_HASHTAGS:parsed'
     
@@ -228,6 +280,25 @@ export class ConfigurationService implements IConfigurationService {
     
     const mapping = this.cache.get(cacheKey)
     return mapping[operatorCode] || ''
+  }
+  
+  getAirportHashtag(stationCode: string): string {
+    const cacheKey = 'AIRPORT_HASHTAGS:parsed'
+    
+    // Check cache for parsed mapping
+    if (!this.cache.has(cacheKey)) {
+      const hashtagsJson = this.getOptionalConfig('AIRPORT_HASHTAGS', '{}')
+      
+      try {
+        const mapping = JSON.parse(hashtagsJson)
+        this.cache.set(cacheKey, mapping)
+      } catch (error) {
+        throw new ConfigurationError('AIRPORT_HASHTAGS must be valid JSON')
+      }
+    }
+    
+    const mapping = this.cache.get(cacheKey)
+    return mapping[stationCode] || ''
   }
   
   getDelayReasonMapping(delayReason: string): string {

@@ -339,6 +339,40 @@ describe('ConfigurationService', () => {
     })
   })
   
+  describe('Airport Hashtags', () => {
+    it('should return empty string when no hashtag configured for airport', () => {
+      process.env['AIRPORT_HASHTAGS'] = '{}'
+      const service = new ConfigurationService()
+      
+      expect(service.getAirportHashtag('GTW')).toBe('')
+    })
+    
+    it('should return empty string when AIRPORT_HASHTAGS is not set', () => {
+      const service = new ConfigurationService()
+      
+      expect(service.getAirportHashtag('GTW')).toBe('')
+    })
+    
+    it('should parse JSON and return hashtag for airport station', () => {
+      process.env['AIRPORT_HASHTAGS'] = '{"GTW":"#GatwickAirport","LGW":"#GatwickAirport","HXX":"#HeathrowAirport","LTN":"#LutonAirport"}'
+      const service = new ConfigurationService()
+      
+      expect(service.getAirportHashtag('GTW')).toBe('#GatwickAirport')
+      expect(service.getAirportHashtag('LGW')).toBe('#GatwickAirport')
+      expect(service.getAirportHashtag('HXX')).toBe('#HeathrowAirport')
+      expect(service.getAirportHashtag('LTN')).toBe('#LutonAirport')
+      expect(service.getAirportHashtag('RDG')).toBe('')
+    })
+    
+    it('should throw ConfigurationError when AIRPORT_HASHTAGS is invalid JSON', () => {
+      process.env['AIRPORT_HASHTAGS'] = 'not-valid-json'
+      const service = new ConfigurationService()
+      
+      expect(() => service.getAirportHashtag('GTW')).toThrow(ConfigurationError)
+      expect(() => service.getAirportHashtag('GTW')).toThrow('AIRPORT_HASHTAGS must be valid JSON')
+    })
+  })
+  
   describe('App Links', () => {
     it('should return empty string when iOS app link is not set', () => {
       const service = new ConfigurationService()

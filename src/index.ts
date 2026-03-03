@@ -3,6 +3,7 @@ import { ConfigurationService } from './services/ConfigurationService'
 import { DelayMonitor } from './services/DelayMonitor'
 import { StateManager } from './services/StateManager'
 import { TweetPublisher } from './services/TweetPublisher'
+import { BlueskyPublisher } from './services/BlueskyPublisher'
 import { OAuthAuthenticator } from './services/OAuthAuthenticator'
 
 // Persistent state manager instance (survives across function executions)
@@ -47,20 +48,35 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
     // Initialize tweet publisher
     const tweetPublisher = new TweetPublisher(config, oauth)
     
+    // Initialize Bluesky publisher if enabled
+    let blueskyPublisher: BlueskyPublisher | null = null
+    if (config.isBlueskyEnabled()) {
+      const blueskyIdentifier = config.getBlueskyIdentifier()
+      const blueskyAppPassword = config.getBlueskyAppPassword()
+      
+      if (blueskyIdentifier && blueskyAppPassword) {
+        blueskyPublisher = new BlueskyPublisher(config, blueskyIdentifier, blueskyAppPassword)
+        context.log('[INFO] Bluesky posting enabled')
+      } else {
+        context.log('[WARNING] Bluesky enabled but credentials missing')
+      }
+    }
+    
     // Get list of station codes from configuration
     const stationCodes = config.getStationCodes()
+    const fixedRoutes = config.getFixedRoutes()
     const isOutbound = config.isOutboundPeriod()
     const direction = isOutbound ? 'outbound' : 'inbound'
     const currentTime = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
     
-    context.log(`Checking delays for ${stationCodes.length} stations (${direction}, ${currentTime}): ${stationCodes.join(', ')}`)
+    context.log(`Checking delays for ${stationCodes.length} bidirectional routes (${direction}, ${currentTime}) and ${fixedRoutes.length} fixed routes`)
     
     // Track execution statistics
     let stationsChecked = 0
     let delaysDetected = 0
     let tweetsPosted = 0
     
-    // Process each station
+    // Process bidirectional routes (existing logic)
     for (const stationCode of stationCodes) {
       try {
         stationsChecked++
@@ -106,8 +122,17 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
                 delayedCount: newTrains.length
               }
               
-              const success = await tweetPublisher.postDelayTweet(newDelayInfo)
-              if (success) {
+              // Post to Twitter
+              const twitterSuccess = await tweetPublisher.postDelayTweet(newDelayInfo)
+              
+              // Post to Bluesky if enabled
+              let blueskySuccess = true
+              if (blueskyPublisher) {
+                blueskySuccess = await blueskyPublisher.postDelayPost(newDelayInfo)
+              }
+              
+              // Count as posted if either platform succeeded
+              if (twitterSuccess || blueskySuccess) {
                 tweetsPosted += newTrains.length
                 
                 // Add new service IDs to the set
@@ -132,8 +157,18 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               context.log(`Delays resolved for ${stationCode}`)
               
               const stationName = previousState.stationName || stationCode
-              const success = await tweetPublisher.postResolutionTweet(stationCode, stationName)
-              if (success) {
+              
+              // Post to Twitter
+              const twitterSuccess = await tweetPublisher.postResolutionTweet(stationCode, stationName)
+              
+              // Post to Bluesky if enabled
+              let blueskySuccess = true
+              if (blueskyPublisher) {
+                blueskySuccess = await blueskyPublisher.postResolutionPost(stationCode, stationName)
+              }
+              
+              // Count as posted if either platform succeeded
+              if (twitterSuccess || blueskySuccess) {
                 tweetsPosted++
                 // Update state after successful tweet - clear tweeted service IDs
                 stateManager.updateState(stationCode, {
@@ -153,8 +188,117 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
       }
     }
     
+    // Process fixed routes (new logic)
+    for (const route of fixedRoutes) {
+      try {
+        stationsChecked++
+        
+        // Parse route format "ORIGIN:DESTINATION"
+        const [originCode, destinationCode] = route.split(':')
+        
+        if (!originCode || !destinationCode) {
+          context.error(`Invalid fixed route format: ${route}`)
+          continue
+        }
+        
+        // Use a unique key for state management (combine origin and destination)
+        const routeKey = `${originCode}-${destinationCode}`
+        
+        // Check for delays on this specific route
+        const delayInfo = await delayMonitor.checkRoute(originCode, destinationCode)
+        
+        // Check if state has changed
+        const stateChanged = stateManager.hasStateChanged(routeKey, delayInfo)
+        
+        if (stateChanged) {
+          if (delayInfo) {
+            // Delays detected and state changed - post delay tweet
+            delaysDetected++
+            context.log(`Delays detected for fixed route ${originCode}→${destinationCode}: ${delayInfo.delayedCount} ${delayInfo.disruptionType}`)
+            
+            // Get previous state to check which trains we've already tweeted about
+            const previousState = stateManager.getPreviousState(routeKey)
+            const tweetedServiceIds = previousState?.tweetedServiceIds || new Set<string>()
+            
+            // Filter to only new trains we haven't tweeted about
+            const newTrains = delayInfo.trains?.filter(train => !tweetedServiceIds.has(train.serviceId)) || []
+            
+            if (newTrains.length > 0) {
+              // Create a modified delayInfo with only new trains
+              const newDelayInfo = {
+                ...delayInfo,
+                trains: newTrains,
+                delayedCount: newTrains.length
+              }
+              
+              // Post to Twitter
+              const twitterSuccess = await tweetPublisher.postDelayTweet(newDelayInfo)
+              
+              // Post to Bluesky if enabled
+              let blueskySuccess = true
+              if (blueskyPublisher) {
+                blueskySuccess = await blueskyPublisher.postDelayPost(newDelayInfo)
+              }
+              
+              // Count as posted if either platform succeeded
+              if (twitterSuccess || blueskySuccess) {
+                tweetsPosted += newTrains.length
+                
+                // Add new service IDs to the set
+                const updatedServiceIds = new Set(tweetedServiceIds)
+                newTrains.forEach(train => updatedServiceIds.add(train.serviceId))
+                
+                // Update state after successful tweet
+                stateManager.updateState(routeKey, {
+                  delayedCount: delayInfo.delayedCount,
+                  lastChecked: new Date(),
+                  tweetedServiceIds: updatedServiceIds,
+                  stationName: delayInfo.originName
+                })
+              }
+            } else {
+              context.log(`No new trains to tweet about for fixed route ${originCode}→${destinationCode}`)
+            }
+          } else {
+            // No delays but state changed (resolution)
+            const previousState = stateManager.getPreviousState(routeKey)
+            if (previousState && previousState.delayedCount > 0) {
+              context.log(`Delays resolved for fixed route ${originCode}→${destinationCode}`)
+              
+              const stationName = previousState.stationName || originCode
+              
+              // Post to Twitter
+              const twitterSuccess = await tweetPublisher.postResolutionTweet(originCode, stationName)
+              
+              // Post to Bluesky if enabled
+              let blueskySuccess = true
+              if (blueskyPublisher) {
+                blueskySuccess = await blueskyPublisher.postResolutionPost(originCode, stationName)
+              }
+              
+              // Count as posted if either platform succeeded
+              if (twitterSuccess || blueskySuccess) {
+                tweetsPosted++
+                // Update state after successful tweet - clear tweeted service IDs
+                stateManager.updateState(routeKey, {
+                  delayedCount: 0,
+                  lastChecked: new Date(),
+                  tweetedServiceIds: new Set<string>()
+                })
+              }
+            }
+          }
+        } else {
+          context.log(`No state change for fixed route ${originCode}→${destinationCode}`)
+        }
+      } catch (error) {
+        // Log error but continue processing other routes
+        context.error(`Error processing fixed route ${route}: ${error}`)
+      }
+    }
+    
     // Log execution summary
-    context.log(`Execution complete: ${stationsChecked} stations checked, ${delaysDetected} delays detected, ${tweetsPosted} tweets posted`)
+    context.log(`Execution complete: ${stationsChecked} routes checked (${stationCodes.length} bidirectional + ${fixedRoutes.length} fixed), ${delaysDetected} delays detected, ${tweetsPosted} posts published`)
     
   } catch (error) {
     // Catch and log all exceptions

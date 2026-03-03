@@ -17,6 +17,9 @@ export interface IConfigurationService {
   /** Get mapping of station codes to their London terminal codes */
   getStationRoutes(): Record<string, string>
   
+  /** Get array of fixed routes that don't switch direction */
+  getFixedRoutes(): string[]
+  
   /** Get list of station codes from the routes mapping */
   getStationCodes(): string[]
   
@@ -53,11 +56,23 @@ export interface IConfigurationService {
   /** Get Twitter OAuth 1.0a Access Token Secret */
   getTwitterAccessTokenSecret(): string
   
+  /** Get Bluesky identifier/handle */
+  getBlueskyIdentifier(): string
+  
+  /** Get Bluesky app password */
+  getBlueskyAppPassword(): string
+  
+  /** Check if Bluesky posting is enabled */
+  isBlueskyEnabled(): boolean
+  
   /** Get hashtags for a specific station code */
   getStationHashtags(stationCode: string): string[]
   
   /** Get hashtag for a specific operator code */
   getOperatorHashtag(operatorCode: string): string
+  
+  /** Get airport hashtag for a specific station code */
+  getAirportHashtag(stationCode: string): string
   
   /** Get shortened delay reason from mapping, or return original if no mapping exists */
   getDelayReasonMapping(delayReason: string): string

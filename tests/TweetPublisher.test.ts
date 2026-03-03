@@ -22,14 +22,28 @@ describe('TweetPublisher', () => {
     getOnRailsAccessToken: () => 'token',
     getNumRows: () => 10,
     getStationCodes: () => [],
+    getStationRoutes: () => ({}),
+    getFixedRoutes: () => [],
+    getDirectionSwitchTime: () => '15:00',
+    getActiveStartTime: () => '06:00',
+    getActiveEndTime: () => '21:00',
+    isWithinActiveHours: () => true,
+    isOutboundPeriod: () => true,
     getPollingSchedule: () => '0 */5 * * * *',
     getTwitterConsumerKey: () => 'key',
     getTwitterConsumerSecret: () => 'secret',
     getTwitterAccessToken: () => 'token',
     getTwitterAccessTokenSecret: () => 'tokenSecret',
+    getBlueskyIdentifier: () => '',
+    getBlueskyAppPassword: () => '',
+    isBlueskyEnabled: () => false,
     getStationHashtags: (code: string) => hashtags[code] || [],
+    getOperatorHashtag: () => '',
+    getAirportHashtag: () => '',
+    getDelayReasonMapping: (reason: string) => reason,
     getIOSAppLink: () => iosLink,
-    getAndroidAppLink: () => androidLink
+    getAndroidAppLink: () => androidLink,
+    isDryRun: () => false
   })
 
   // Mock OAuth authenticator
@@ -468,7 +482,7 @@ describe('TweetPublisher', () => {
         })
       })
 
-      const result = await publisher.postResolutionTweet('CLJ')
+      const result = await publisher.postResolutionTweet('CLJ', 'Clapham Junction')
 
       expect(result).toBe(true)
       expect(capturedTweetText).toContain('✅ Delays resolved: CLJ → LON (service restored)')
@@ -495,7 +509,7 @@ describe('TweetPublisher', () => {
         })
       })
 
-      await publisher.postResolutionTweet('XYZ')
+      await publisher.postResolutionTweet('XYZ', 'Unknown Station')
 
       expect(capturedTweetText).toContain('✅ Delays resolved: XYZ → LON (service restored)')
       expect(capturedTweetText).not.toContain('#')
@@ -514,7 +528,7 @@ describe('TweetPublisher', () => {
         config: {} as any
       })
 
-      const result = await publisher.postResolutionTweet('CLJ')
+      const result = await publisher.postResolutionTweet('CLJ', 'Clapham Junction')
 
       expect(result).toBe(true)
     })
@@ -536,7 +550,7 @@ describe('TweetPublisher', () => {
       mockedAxios.post.mockRejectedValue(axiosError)
       ;(mockedAxios.isAxiosError as any) = jest.fn().mockReturnValue(true)
 
-      const result = await publisher.postResolutionTweet('CLJ')
+      const result = await publisher.postResolutionTweet('CLJ', 'Clapham Junction')
 
       expect(result).toBe(false)
       expect(consoleErrorSpy).toHaveBeenCalled()

@@ -124,7 +124,11 @@ export class TweetPublisher implements ITweetPublisher {
     const destinationHashtag = train.destinationName ? `#${train.destinationName.replace(/\s+/g, '')}` : ''
     const operatorHashtag = train.operatorCode ? this.config.getOperatorHashtag(train.operatorCode) : ''
     
-    const allHashtags = [originHashtag, destinationHashtag, operatorHashtag].filter(tag => tag.length > 0)
+    // Airport hashtags - check both origin and destination
+    const originAirportHashtag = this.config.getAirportHashtag(delayInfo.stationCode)
+    const destinationAirportHashtag = this.config.getAirportHashtag(delayInfo.destination)
+    
+    const allHashtags = [originHashtag, destinationHashtag, operatorHashtag, originAirportHashtag, destinationAirportHashtag].filter(tag => tag.length > 0)
     const hashtagLine = allHashtags.length > 0 ? allHashtags.join(' ') : ''
     
     // App links section

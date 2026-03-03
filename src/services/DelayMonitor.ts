@@ -68,13 +68,30 @@ export class DelayMonitor implements IDelayMonitor {
       const originCode = isOutbound ? stationCode : terminalCode
       const destinationCode = isOutbound ? terminalCode : stationCode
       
-      // Construct API URL with bidirectional routing
+      return this.checkRoute(originCode, destinationCode)
+      
+    } catch (error) {
+      console.error(`[Error] Unexpected error for station ${stationCode}: ${error}`)
+      return null
+    }
+  }
+  
+  /**
+   * Check for delays on a specific route (origin to destination).
+   * 
+   * @param originCode - Three-letter origin station code
+   * @param destinationCode - Three-letter destination station code
+   * @returns DelayInfo if delays detected, null if no delays or error occurred
+   */
+  async checkRoute(originCode: string, destinationCode: string): Promise<DelayInfo | null> {
+    try {
+      // Construct API URL with specific origin and destination
       const baseUrl = this.config.getOnRailsBaseUrl()
       const accessToken = this.config.getOnRailsAccessToken()
       const numRows = this.config.getNumRows()
       const url = `${baseUrl}/delays/${originCode}/to/${destinationCode}/${numRows}?accessToken=${accessToken}&expand=true`
       
-      console.log(`[DEBUG] Checking ${isOutbound ? 'outbound' : 'inbound'} route: ${originCode} → ${destinationCode}`)
+      console.log(`[DEBUG] Checking route: ${originCode} → ${destinationCode}`)
       
       // Make HTTP GET request with 10-second timeout
       const response = await axios.get<OnRailsApiResponse>(url, {
@@ -162,7 +179,7 @@ export class DelayMonitor implements IDelayMonitor {
         
         if (axiosError.response) {
           // HTTP error response
-          console.error(`[Error] HTTP request failed for station ${stationCode}: Status ${axiosError.response.status}`)
+          console.error(`[Error] HTTP request failed for route ${originCode}→${destinationCode}: Status ${axiosError.response.status}`)
           
           // Check if this is a JSON parsing error (response received but invalid JSON)
           if (axiosError.message.includes('JSON')) {
@@ -170,21 +187,21 @@ export class DelayMonitor implements IDelayMonitor {
               ? axiosError.response.data 
               : JSON.stringify(axiosError.response.data)
             const preview = responseText.substring(0, 120)
-            console.error(`[Error] JSON parsing failed for station ${stationCode}: ${preview}`)
+            console.error(`[Error] JSON parsing failed for route ${originCode}→${destinationCode}: ${preview}`)
           }
         } else if (axiosError.code === 'ECONNABORTED' || axiosError.message.includes('timeout')) {
           // Network timeout
-          console.error(`[Error] Request timeout for station ${stationCode}`)
+          console.error(`[Error] Request timeout for route ${originCode}→${destinationCode}`)
         } else {
           // Other network errors
-          console.error(`[Error] Network error for station ${stationCode}: ${axiosError.message}`)
+          console.error(`[Error] Network error for route ${originCode}→${destinationCode}: ${axiosError.message}`)
         }
       } else if (error instanceof SyntaxError) {
         // JSON parsing error (shouldn't happen with axios, but just in case)
-        console.error(`[Error] JSON parsing failed for station ${stationCode}`)
+        console.error(`[Error] JSON parsing failed for route ${originCode}→${destinationCode}`)
       } else {
         // Other errors
-        console.error(`[Error] Unexpected error for station ${stationCode}: ${error}`)
+        console.error(`[Error] Unexpected error for route ${originCode}→${destinationCode}: ${error}`)
       }
       
       return null

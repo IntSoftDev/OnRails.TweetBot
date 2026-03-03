@@ -8,7 +8,8 @@
     "ONRAILS_ACCESS_TOKEN": "your-onrails-access-token-here",
     "ONRAILS_NUM_ROWS": "10",
     
-    "STATION_ROUTES": "{\"WOK\":\"WAT\",\"SUR\":\"WAT\",\"BSK\":\"WAT\",\"GLD\":\"WAT\",\"WFJ\":\"WAT\",\"RDG\":\"PAD\",\"SLO\":\"PAD\",\"MAI\":\"PAD\",\"DID\":\"PAD\",\"TWY\":\"PAD\",\"ECR\":\"VIC\",\"GTW\":\"VIC\",\"BTN\":\"VIC\",\"HHE\":\"VIC\",\"SEV\":\"VIC\",\"ORP\":\"VIC\",\"TON\":\"VIC\",\"DFD\":\"LBG\",\"MKC\":\"EUS\",\"NMP\":\"EUS\",\"TRI\":\"EUS\",\"LUT\":\"STP\",\"BDM\":\"STP\",\"KET\":\"STP\",\"SVG\":\"KGX\"}",
+    "STATION_ROUTES": "{\"WOK\":\"WAT\",\"SUR\":\"WAT\",\"BSK\":\"WAT\",\"GLD\":\"WAT\",\"WFJ\":\"WAT\",\"RDG\":\"PAD\",\"SLO\":\"PAD\",\"MAI\":\"PAD\",\"DID\":\"PAD\",\"TWY\":\"PAD\",\"ECR\":\"VIC\",\"BTN\":\"VIC\",\"HHE\":\"VIC\",\"SEV\":\"VIC\",\"ORP\":\"VIC\",\"TON\":\"VIC\",\"DFD\":\"LBG\",\"MKC\":\"EUS\",\"NMP\":\"EUS\",\"TRI\":\"EUS\",\"LUT\":\"STP\",\"BDM\":\"STP\",\"KET\":\"STP\",\"SVG\":\"KGX\"}",
+    "FIXED_ROUTES": "[\"GTW:VIC\",\"VIC:GTW\",\"PAD:HXX\",\"HXX:PAD\",\"SSD:LST\",\"LST:SSD\",\"LTN:STP\",\"STP:LTN\"]",
     "DIRECTION_SWITCH_TIME": "15:00",
     "ACTIVE_START_TIME": "06:00",
     "ACTIVE_END_TIME": "21:00",
@@ -18,7 +19,12 @@
     "TWITTER_ACCESS_TOKEN": "your-twitter-access-token-here",
     "TWITTER_ACCESS_TOKEN_SECRET": "@Microsoft.KeyVault(SecretUri=https://your-keyvault.vault.azure.net/secrets/twitter-access-token-secret/)",
     
+    "BLUESKY_IDENTIFIER": "your-handle.bsky.social",
+    "BLUESKY_APP_PASSWORD": "@Microsoft.KeyVault(SecretUri=https://your-keyvault.vault.azure.net/secrets/bluesky-app-password/)",
+    "BLUESKY_ENABLED": "true",
+    
     "OPERATOR_HASHTAGS": "{\"SW\":\"#SWR\",\"GW\":\"#GWR\",\"SE\":\"#Southeastern\",\"SN\":\"#SouthernRail\",\"TL\":\"#Thameslink\",\"GR\":\"#LNER\",\"GX\":\"#GatwickExpress\"}",
+    "AIRPORT_HASHTAGS": "{\"GTW\":\"#GatwickAirport\",\"LGW\":\"#GatwickAirport\",\"HXX\":\"#HeathrowAirport\",\"LHR\":\"#HeathrowAirport\",\"LTN\":\"#LutonAirport\",\"SSD\":\"#StanstedAirport\",\"STN\":\"#StanstedAirport\"}",
     "DELAY_REASON_MAPPINGS": "{\"late running train being in front\":\"Late-running train ahead\",\"trespassers on the railway\":\"Trespassers on line\",\"shortage of train crew\":\"Staff shortage\",\"earlier broken down train\":\"Earlier breakdown\",\"signal failure\":\"Signal failure\",\"track fault\":\"Track fault\",\"urgent repairs to the railway\":\"Urgent track repairs\"}",
     "IOS_APP_LINK": "https://apple.co/4bPigEE",
     "ANDROID_APP_LINK": "https://goo.gl/18xEYa",

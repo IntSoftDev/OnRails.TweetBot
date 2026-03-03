@@ -64,6 +64,13 @@ Copy `local.settings.json.template` to `local.settings.json` and configure:
 - `TWITTER_ACCESS_TOKEN`: Twitter access token
 - `TWITTER_ACCESS_TOKEN_SECRET`: Twitter access token secret
 
+#### Bluesky API Settings (Optional)
+- `BLUESKY_IDENTIFIER`: Your Bluesky handle (e.g., `onrailsmobile.bsky.social`)
+- `BLUESKY_APP_PASSWORD`: Bluesky app password (generate in Settings → App Passwords)
+- `BLUESKY_ENABLED`: Set to `true` to enable Bluesky posting (default: `false`)
+
+**Note:** When Bluesky is enabled, the system posts to both Twitter and Bluesky simultaneously.
+
 #### Tweet Content Settings
 - `STATION_HASHTAGS`: JSON object mapping station codes to hashtag arrays
   - Example: `{"BHM":["#BirminghamNewStreet","#WestMidlandsRailway"]}`

@@ -21,13 +21,14 @@ describe('DelayMonitor - Property Tests', () => {
   ): IConfigurationService => {
     // Create a Proxy that returns 'PAD' for any station code
     const routesProxy = new Proxy({}, {
-      get: (target, prop) => 'PAD' // Return PAD terminal for any station
+      get: (_target, _prop) => 'PAD' // Return PAD terminal for any station
     })
     
     return {
       getOnRailsBaseUrl: () => baseUrl,
       getOnRailsAccessToken: () => accessToken,
       getStationRoutes: () => routesProxy as Record<string, string>,
+      getFixedRoutes: () => [],
       getDirectionSwitchTime: () => '15:00',
       getActiveStartTime: () => '06:00',
       getActiveEndTime: () => '21:00',
@@ -40,8 +41,12 @@ describe('DelayMonitor - Property Tests', () => {
       getTwitterConsumerSecret: () => 'secret',
       getTwitterAccessToken: () => 'token',
       getTwitterAccessTokenSecret: () => 'tokenSecret',
+      getBlueskyIdentifier: () => '',
+      getBlueskyAppPassword: () => '',
+      isBlueskyEnabled: () => false,
       getStationHashtags: () => [],
       getOperatorHashtag: () => '',
+      getAirportHashtag: () => '',
       getDelayReasonMapping: (reason: string) => reason,
       getIOSAppLink: () => '',
       getAndroidAppLink: () => '',
