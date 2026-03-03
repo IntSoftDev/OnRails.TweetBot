@@ -8,7 +8,7 @@
     "ONRAILS_ACCESS_TOKEN": "your-onrails-access-token-here",
     "ONRAILS_NUM_ROWS": "10",
     
-    "STATION_ROUTES": "{\"WOK\":\"WAT\",\"SUR\":\"WAT\",\"BSK\":\"WAT\",\"GLD\":\"WAT\",\"WFJ\":\"WAT\",\"RDG\":\"PAD\",\"SLO\":\"PAD\",\"MAI\":\"PAD\",\"DID\":\"PAD\",\"TWY\":\"PAD\",\"ECR\":\"VIC\",\"BTN\":\"VIC\",\"HHE\":\"VIC\",\"SEV\":\"VIC\",\"ORP\":\"VIC\",\"TON\":\"VIC\",\"DFD\":\"LBG\",\"MKC\":\"EUS\",\"NMP\":\"EUS\",\"TRI\":\"EUS\",\"LUT\":\"STP\",\"BDM\":\"STP\",\"KET\":\"STP\",\"SVG\":\"KGX\"}",
+    "STATION_ROUTES": "{\"WOK\":\"WAT\",\"SUR\":\"WAT\",\"BSK\":\"WAT\",\"GLD\":\"WAT\",\"WFJ\":\"WAT\",\"RDG\":\"PAD\",\"SLO\":\"PAD\",\"MAI\":\"PAD\",\"DID\":\"PAD\",\"TWY\":\"PAD\",\"BRI\":\"PAD\",\"OXF\":\"PAD\",\"SWI\":\"PAD\",\"ECR\":\"VIC\",\"BTN\":\"VIC\",\"HHE\":\"VIC\",\"SEV\":\"VIC\",\"ORP\":\"VIC\",\"TON\":\"VIC\",\"DFD\":\"LBG\",\"MKC\":\"EUS\",\"NMP\":\"EUS\",\"TRI\":\"EUS\",\"LUT\":\"STP\",\"BDM\":\"STP\",\"KET\":\"STP\",\"SVG\":\"KGX\",\"AFK\":\"CHX\",\"TUN\":\"CHX\",\"RAI\":\"LBG\"}",
     "FIXED_ROUTES": "[\"GTW:VIC\",\"VIC:GTW\",\"PAD:HXX\",\"HXX:PAD\",\"SSD:LST\",\"LST:SSD\",\"LTN:STP\",\"STP:LTN\"]",
     "DIRECTION_SWITCH_TIME": "15:00",
     "ACTIVE_START_TIME": "06:00",

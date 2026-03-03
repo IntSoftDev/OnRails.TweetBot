@@ -128,7 +128,7 @@ export class BlueskyPublisher implements IBlueskyPublisher {
     
     // Airport hashtags - check both origin and destination
     const originAirportHashtag = this.config.getAirportHashtag(delayInfo.stationCode)
-    const destinationAirportHashtag = this.config.getAirportHashtag(delayInfo.destination)
+    const destinationAirportHashtag = train.destinationCode ? this.config.getAirportHashtag(train.destinationCode) : ''
     
     const allHashtags = [originHashtag, destinationHashtag, operatorHashtag, originAirportHashtag, destinationAirportHashtag].filter(tag => tag.length > 0)
     const hashtagLine = allHashtags.length > 0 ? allHashtags.join(' ') : ''
@@ -189,6 +189,44 @@ export class BlueskyPublisher implements IBlueskyPublisher {
   }
 
   /**
+   * Detect URLs in text and create facets for clickable links.
+   */
+  private detectLinks(text: string): Array<{ index: { byteStart: number; byteEnd: number }; features: Array<{ $type: string; uri: string }> }> {
+    const facets: Array<{ index: { byteStart: number; byteEnd: number }; features: Array<{ $type: string; uri: string }> }> = []
+    
+    // URL regex pattern
+    const urlRegex = /(https?:\/\/[^\s]+)/g
+    let match: RegExpExecArray | null
+    
+    while ((match = urlRegex.exec(text)) !== null) {
+      const url = match[0]
+      const start = match.index
+      const end = start + url.length
+      
+      // Convert character positions to byte positions (UTF-8)
+      const beforeText = text.substring(0, start)
+      const urlText = text.substring(start, end)
+      const byteStart = new TextEncoder().encode(beforeText).length
+      const byteEnd = byteStart + new TextEncoder().encode(urlText).length
+      
+      facets.push({
+        index: {
+          byteStart,
+          byteEnd
+        },
+        features: [
+          {
+            $type: 'app.bsky.richtext.facet#link',
+            uri: url
+          }
+        ]
+      })
+    }
+    
+    return facets
+  }
+
+  /**
    * Post content to Bluesky.
    */
   private async postToBluesky(content: string): Promise<boolean> {
@@ -209,18 +247,28 @@ export class BlueskyPublisher implements IBlueskyPublisher {
 
       console.log(`[DEBUG] Posting to Bluesky (${content.length} chars):\n${content}`)
 
+      // Detect links in the content
+      const facets = this.detectLinks(content)
+
       // Create the post record
       const now = new Date().toISOString()
+      const record: any = {
+        text: content,
+        createdAt: now,
+        $type: 'app.bsky.feed.post'
+      }
+      
+      // Add facets if links were detected
+      if (facets.length > 0) {
+        record.facets = facets
+      }
+
       const response = await axios.post(
         `${this.BLUESKY_API_URL}/xrpc/com.atproto.repo.createRecord`,
         {
           repo: this.identifier,
           collection: 'app.bsky.feed.post',
-          record: {
-            text: content,
-            createdAt: now,
-            $type: 'app.bsky.feed.post'
-          }
+          record
         },
         {
           headers: {

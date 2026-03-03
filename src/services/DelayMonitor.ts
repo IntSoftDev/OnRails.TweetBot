@@ -126,6 +126,7 @@ export class DelayMonitor implements IDelayMonitor {
       const trains = delayedTrains.map(train => {
         const serviceId = train.serviceID || `${train.std || train.sta}-${train.destination?.[0]?.crs || 'UNK'}`
         const destinationName = train.destination?.[0]?.locationName || 'Unknown'
+        const destinationCode = train.destination?.[0]?.crs || undefined
         const scheduledDeparture = train.std || null
         const scheduledArrival = train.sta || null
         const estimatedArrival = train.eta || null
@@ -149,6 +150,7 @@ export class DelayMonitor implements IDelayMonitor {
         return {
           serviceId,
           destinationName,
+          destinationCode,
           scheduledDeparture,
           scheduledArrival,
           estimatedArrival,

@@ -41,6 +41,9 @@ export interface TrainDelay {
   /** Destination location name (e.g., "London Paddington") */
   destinationName: string
   
+  /** Destination CRS code (e.g., "PAD") */
+  destinationCode?: string
+  
   /** Scheduled departure time (e.g., "21:35") - null if train doesn't depart from this station */
   scheduledDeparture: string | null
   
