@@ -50,7 +50,9 @@ describe('DelayMonitor - Property Tests', () => {
       getDelayReasonMapping: (reason: string) => reason,
       getIOSAppLink: () => '',
       getAndroidAppLink: () => '',
-      isDryRun: () => false
+      isDryRun: () => false,
+      getAirportRoutes: () => [],
+      getAirportSchedule: () => '0 0 6,12,18 * * *'
     }
   }
 

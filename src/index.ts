@@ -5,6 +5,7 @@ import { StateManager } from './services/StateManager'
 import { TweetPublisher } from './services/TweetPublisher'
 import { BlueskyPublisher } from './services/BlueskyPublisher'
 import { OAuthAuthenticator } from './services/OAuthAuthenticator'
+import './airportStatusTrigger' // Import airport status trigger to register it
 
 // Persistent state manager instance (survives across function executions)
 const stateManager = new StateManager()
@@ -110,7 +111,13 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
             })))
             
             // Filter to only new trains we haven't tweeted about
-            const newTrains = delayInfo.trains?.filter(train => !tweetedServiceIds.has(train.serviceId)) || []
+            // AND apply delay threshold: only tweet if delay >= 10 mins OR if cancelled
+            // If delayMinutes is 0 (unknown delay), skip the train
+            const newTrains = delayInfo.trains?.filter(train => {
+              const notTweeted = !tweetedServiceIds.has(train.serviceId)
+              const meetsThreshold = train.isCancelled || (train.delayMinutes > 0 && train.delayMinutes >= 10)
+              return notTweeted && meetsThreshold
+            }) || []
             
             context.log(`[DEBUG] New trains to tweet about: ${newTrains.length}`)
             
@@ -158,25 +165,41 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               
               const stationName = previousState.stationName || stationCode
               
-              // Post to Twitter
-              const twitterSuccess = await tweetPublisher.postResolutionTweet(stationCode, stationName)
+              // Check if we've already posted a resolution for this station name in this run
+              // Use station name to prevent duplicate posts when multiple routes go to same station
+              const resolutionKey = `resolution-${stationName}`
+              const alreadyPostedResolution = stateManager.getPreviousState(resolutionKey)
               
-              // Post to Bluesky if enabled
-              let blueskySuccess = true
-              if (blueskyPublisher) {
-                blueskySuccess = await blueskyPublisher.postResolutionPost(stationCode, stationName)
+              if (!alreadyPostedResolution) {
+                // Post to Twitter
+                const twitterSuccess = await tweetPublisher.postResolutionTweet(stationCode, stationName)
+                
+                // Post to Bluesky if enabled
+                let blueskySuccess = true
+                if (blueskyPublisher) {
+                  blueskySuccess = await blueskyPublisher.postResolutionPost(stationCode, stationName)
+                }
+                
+                // Count as posted if either platform succeeded
+                if (twitterSuccess || blueskySuccess) {
+                  tweetsPosted++
+                  // Mark that we've posted a resolution for this station
+                  stateManager.updateState(resolutionKey, {
+                    delayedCount: 0,
+                    lastChecked: new Date(),
+                    tweetedServiceIds: new Set<string>()
+                  })
+                }
+              } else {
+                context.log(`Already posted resolution for ${stationName} in this run`)
               }
               
-              // Count as posted if either platform succeeded
-              if (twitterSuccess || blueskySuccess) {
-                tweetsPosted++
-                // Update state after successful tweet - clear tweeted service IDs
-                stateManager.updateState(stationCode, {
-                  delayedCount: 0,
-                  lastChecked: new Date(),
-                  tweetedServiceIds: new Set<string>()
-                })
-              }
+              // Always update the route state to mark delays as resolved
+              stateManager.updateState(stationCode, {
+                delayedCount: 0,
+                lastChecked: new Date(),
+                tweetedServiceIds: new Set<string>()
+              })
             }
           }
         } else {
@@ -221,7 +244,13 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
             const tweetedServiceIds = previousState?.tweetedServiceIds || new Set<string>()
             
             // Filter to only new trains we haven't tweeted about
-            const newTrains = delayInfo.trains?.filter(train => !tweetedServiceIds.has(train.serviceId)) || []
+            // AND apply delay threshold: only tweet if delay >= 10 mins OR if cancelled
+            // If delayMinutes is 0 (unknown delay), skip the train
+            const newTrains = delayInfo.trains?.filter(train => {
+              const notTweeted = !tweetedServiceIds.has(train.serviceId)
+              const meetsThreshold = train.isCancelled || (train.delayMinutes > 0 && train.delayMinutes >= 10)
+              return notTweeted && meetsThreshold
+            }) || []
             
             if (newTrains.length > 0) {
               // Create a modified delayInfo with only new trains
@@ -267,25 +296,41 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               
               const stationName = previousState.stationName || originCode
               
-              // Post to Twitter
-              const twitterSuccess = await tweetPublisher.postResolutionTweet(originCode, stationName)
+              // Check if we've already posted a resolution for this station name in this run
+              // Use station name to prevent duplicate posts when multiple routes go to same station
+              const resolutionKey = `resolution-${stationName}`
+              const alreadyPostedResolution = stateManager.getPreviousState(resolutionKey)
               
-              // Post to Bluesky if enabled
-              let blueskySuccess = true
-              if (blueskyPublisher) {
-                blueskySuccess = await blueskyPublisher.postResolutionPost(originCode, stationName)
+              if (!alreadyPostedResolution) {
+                // Post to Twitter
+                const twitterSuccess = await tweetPublisher.postResolutionTweet(originCode, stationName)
+                
+                // Post to Bluesky if enabled
+                let blueskySuccess = true
+                if (blueskyPublisher) {
+                  blueskySuccess = await blueskyPublisher.postResolutionPost(originCode, stationName)
+                }
+                
+                // Count as posted if either platform succeeded
+                if (twitterSuccess || blueskySuccess) {
+                  tweetsPosted++
+                  // Mark that we've posted a resolution for this station
+                  stateManager.updateState(resolutionKey, {
+                    delayedCount: 0,
+                    lastChecked: new Date(),
+                    tweetedServiceIds: new Set<string>()
+                  })
+                }
+              } else {
+                context.log(`Already posted resolution for ${stationName} in this run`)
               }
               
-              // Count as posted if either platform succeeded
-              if (twitterSuccess || blueskySuccess) {
-                tweetsPosted++
-                // Update state after successful tweet - clear tweeted service IDs
-                stateManager.updateState(routeKey, {
-                  delayedCount: 0,
-                  lastChecked: new Date(),
-                  tweetedServiceIds: new Set<string>()
-                })
-              }
+              // Always update the route state to mark delays as resolved
+              stateManager.updateState(routeKey, {
+                delayedCount: 0,
+                lastChecked: new Date(),
+                tweetedServiceIds: new Set<string>()
+              })
             }
           }
         } else {

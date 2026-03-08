@@ -69,6 +69,16 @@ export class TweetPublisher implements ITweetPublisher {
     const tweetContent = this.formatResolutionTweet(stationCode, stationName)
     return this.postTweet(tweetContent)
   }
+  
+  /**
+   * Post a generic tweet with custom content.
+   * 
+   * @param content - Tweet content (max 280 characters)
+   * @returns true if tweet posted successfully, false if error occurred
+   */
+  async postGenericTweet(content: string): Promise<boolean> {
+    return this.postTweet(content)
+  }
 
   /**
    * Format a single train delay tweet.
@@ -137,23 +147,18 @@ export class TweetPublisher implements ITweetPublisher {
     
     const appSection = []
     if (iosLink || androidLink) {
-      // Different message based on cancellation status
-      const appMessage = train.isCancelled 
-        ? 'Replan with the On Rails app & live planner'
-        : 'Track live with the On Rails app & widget'
-      
-      appSection.push(appMessage)
+      appSection.push('Live rail status in the On Rails app')
       if (iosLink) appSection.push(`iOS: ${iosLink}`)
       if (androidLink) appSection.push(`Android: ${androidLink}`)
     }
     
     // Combine all parts
-    const parts = [line1, line2, line3, '', hashtagLine, '', ...appSection].filter(part => part.length > 0)
+    const parts = [line1, line2, line3, '', hashtagLine, ...appSection].filter(part => part.length > 0)
     let fullTweet = parts.join('\n')
     
     // If exceeds limit, try removing the reason line
     if (fullTweet.length > this.MAX_TWEET_LENGTH && line3) {
-      const partsWithoutReason = [line1, line2, '', hashtagLine, '', ...appSection].filter(part => part.length > 0)
+      const partsWithoutReason = [line1, line2, '', hashtagLine, ...appSection].filter(part => part.length > 0)
       fullTweet = partsWithoutReason.join('\n')
     }
     
@@ -222,28 +227,15 @@ export class TweetPublisher implements ITweetPublisher {
    * Android: {androidLink}
    */
   private formatResolutionTweet(_stationCode: string, stationName: string): string {
-    // Line 1: Resolution message
-    const line1 = `✅ ${stationName} delays resolved`
-    
-    // Hashtags - just origin hashtag
-    const originHashtag = stationName ? `#${stationName.replace(/\s+/g, '')}` : ''
-    const hashtagLine = originHashtag
-    
-    // App links section
-    const iosLink = this.config.getIOSAppLink()
-    const androidLink = this.config.getAndroidAppLink()
-    
-    const appSection = []
-    if (iosLink || androidLink) {
-      appSection.push('Track live with the On Rails app & widget')
-      if (iosLink) appSection.push(`iOS: ${iosLink}`)
-      if (androidLink) appSection.push(`Android: ${androidLink}`)
+      // Format: ✅ Delays at <station name> now resolved. Services returning to normal. <hashtags>
+      const message = `✅ Delays at ${stationName} now resolved. Services returning to normal.`
+
+      // Hashtags - just origin hashtag
+      const originHashtag = stationName ? `#${stationName.replace(/\s+/g, '')}` : ''
+
+      // Combine message and hashtag on same line
+      return `${message} ${originHashtag}`.trim()
     }
-    
-    // Combine all parts
-    const parts = [line1, '', hashtagLine, '', ...appSection].filter(part => part.length > 0)
-    return parts.join('\n')
-  }
 
   /**
    * Post a tweet to Twitter API.

@@ -39,7 +39,9 @@ describe('DelayMonitor - Unit Tests', () => {
     getDelayReasonMapping: (reason: string) => reason,
     getIOSAppLink: () => 'https://ios.app',
     getAndroidAppLink: () => 'https://android.app',
-    isDryRun: () => false
+    isDryRun: () => false,
+    getAirportRoutes: () => [],
+    getAirportSchedule: () => '0 0 6,12,18 * * *'
   }
 
   let monitor: DelayMonitor

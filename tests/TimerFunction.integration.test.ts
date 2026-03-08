@@ -69,6 +69,10 @@ describe('Timer Function Integration Tests', () => {
     const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
     
     mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ', 'BTN'])
+    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
+    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
+    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
+    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
     mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
     mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
     mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
@@ -79,7 +83,46 @@ describe('Timer Function Integration Tests', () => {
       destination: 'LON',
       delayedCount: 3,
       disruptionType: 'delays',
-      timestamp: new Date()
+      timestamp: new Date(),
+      originName: 'Clapham Junction',
+      trains: [
+        {
+          serviceId: 'SW12345',
+          destinationName: 'London Waterloo',
+          destinationCode: 'WAT',
+          scheduledDeparture: '08:00',
+          scheduledArrival: null,
+          estimatedArrival: null,
+          delayMinutes: 15,
+          delayReason: 'Signal failure',
+          isCancelled: false,
+          operatorCode: 'SW'
+        },
+        {
+          serviceId: 'SW12346',
+          destinationName: 'London Waterloo',
+          destinationCode: 'WAT',
+          scheduledDeparture: '08:15',
+          scheduledArrival: null,
+          estimatedArrival: null,
+          delayMinutes: 12,
+          delayReason: 'Signal failure',
+          isCancelled: false,
+          operatorCode: 'SW'
+        },
+        {
+          serviceId: 'SW12347',
+          destinationName: 'London Waterloo',
+          destinationCode: 'WAT',
+          scheduledDeparture: '08:30',
+          scheduledArrival: null,
+          estimatedArrival: null,
+          delayMinutes: 10,
+          delayReason: 'Signal failure',
+          isCancelled: false,
+          operatorCode: 'SW'
+        }
+      ]
     }
     
     mockDelayMonitor.checkDelays = jest.fn().mockImplementation((stationCode: string) => {
@@ -106,12 +149,18 @@ describe('Timer Function Integration Tests', () => {
     expect(mockStateManager.hasStateChanged).toHaveBeenCalledWith('BTN', null)
     
     // Verify tweet was posted for CLJ
-    expect(mockTweetPublisher.postDelayTweet).toHaveBeenCalledWith(delayInfo)
+    expect(mockTweetPublisher.postDelayTweet).toHaveBeenCalledWith({
+      ...delayInfo,
+      trains: delayInfo.trains,
+      delayedCount: 3
+    })
     
     // Verify state was updated
     expect(mockStateManager.updateState).toHaveBeenCalledWith('CLJ', {
       delayedCount: 3,
-      lastChecked: expect.any(Date)
+      lastChecked: expect.any(Date),
+      tweetedServiceIds: new Set(['SW12345', 'SW12346', 'SW12347']),
+      stationName: 'Clapham Junction'
     })
     
     // Verify summary was logged
@@ -120,9 +169,9 @@ describe('Timer Function Integration Tests', () => {
       call[0] && call[0].includes('Execution complete')
     )
     expect(summaryLog).toBeDefined()
-    expect(summaryLog![0]).toContain('2 stations checked')
+    expect(summaryLog![0]).toContain('2 routes checked')
     expect(summaryLog![0]).toContain('1 delays detected')
-    expect(summaryLog![0]).toContain('1 tweets posted')
+    expect(summaryLog![0]).toContain('3 posts published')
   })
   
   test('Multiple stations with mixed results - some succeed, some fail', async () => {
@@ -133,6 +182,10 @@ describe('Timer Function Integration Tests', () => {
     const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
     
     mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ', 'BTN', 'RDG'])
+    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
+    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
+    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
+    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
     mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
     mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
     mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
@@ -143,7 +196,34 @@ describe('Timer Function Integration Tests', () => {
       destination: 'LON',
       delayedCount: 2,
       disruptionType: 'delays',
-      timestamp: new Date()
+      timestamp: new Date(),
+      originName: 'Clapham Junction',
+      trains: [
+        {
+          serviceId: 'SW12345',
+          destinationName: 'London Waterloo',
+          destinationCode: 'WAT',
+          scheduledDeparture: '08:00',
+          scheduledArrival: null,
+          estimatedArrival: null,
+          delayMinutes: 15,
+          delayReason: 'Signal failure',
+          isCancelled: false,
+          operatorCode: 'SW'
+        },
+        {
+          serviceId: 'SW12346',
+          destinationName: 'London Waterloo',
+          destinationCode: 'WAT',
+          scheduledDeparture: '08:15',
+          scheduledArrival: null,
+          estimatedArrival: null,
+          delayMinutes: 12,
+          delayReason: 'Signal failure',
+          isCancelled: false,
+          operatorCode: 'SW'
+        }
+      ]
     }
     
     // CLJ has delays, BTN fails, RDG has no delays
@@ -175,12 +255,18 @@ describe('Timer Function Integration Tests', () => {
     expect(btnError).toBeDefined()
     
     // Verify tweet was posted for CLJ
-    expect(mockTweetPublisher.postDelayTweet).toHaveBeenCalledWith(cljDelayInfo)
+    expect(mockTweetPublisher.postDelayTweet).toHaveBeenCalledWith({
+      ...cljDelayInfo,
+      trains: cljDelayInfo.trains,
+      delayedCount: 2
+    })
     
     // Verify state was updated for CLJ
     expect(mockStateManager.updateState).toHaveBeenCalledWith('CLJ', {
       delayedCount: 2,
-      lastChecked: expect.any(Date)
+      lastChecked: expect.any(Date),
+      tweetedServiceIds: new Set(['SW12345', 'SW12346']),
+      stationName: 'Clapham Junction'
     })
     
     // Verify summary was logged
@@ -199,6 +285,10 @@ describe('Timer Function Integration Tests', () => {
     const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
     
     mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ'])
+    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
+    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
+    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
+    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
     mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
     mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
     mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
@@ -209,7 +299,46 @@ describe('Timer Function Integration Tests', () => {
       destination: 'LON',
       delayedCount: 3,
       disruptionType: 'delays',
-      timestamp: new Date()
+      timestamp: new Date(),
+      originName: 'Clapham Junction',
+      trains: [
+        {
+          serviceId: 'SW12345',
+          destinationName: 'London Waterloo',
+          destinationCode: 'WAT',
+          scheduledDeparture: '08:00',
+          scheduledArrival: null,
+          estimatedArrival: null,
+          delayMinutes: 15,
+          delayReason: 'Signal failure',
+          isCancelled: false,
+          operatorCode: 'SW'
+        },
+        {
+          serviceId: 'SW12346',
+          destinationName: 'London Waterloo',
+          destinationCode: 'WAT',
+          scheduledDeparture: '08:15',
+          scheduledArrival: null,
+          estimatedArrival: null,
+          delayMinutes: 12,
+          delayReason: 'Signal failure',
+          isCancelled: false,
+          operatorCode: 'SW'
+        },
+        {
+          serviceId: 'SW12347',
+          destinationName: 'London Waterloo',
+          destinationCode: 'WAT',
+          scheduledDeparture: '08:30',
+          scheduledArrival: null,
+          estimatedArrival: null,
+          delayMinutes: 10,
+          delayReason: 'Signal failure',
+          isCancelled: false,
+          operatorCode: 'SW'
+        }
+      ]
     }
     
     mockDelayMonitor.checkDelays = jest.fn().mockResolvedValue(delayInfo)
@@ -229,12 +358,18 @@ describe('Timer Function Integration Tests', () => {
     // Verify state was updated
     expect(mockStateManager.updateState).toHaveBeenCalledWith('CLJ', {
       delayedCount: 3,
-      lastChecked: expect.any(Date)
+      lastChecked: expect.any(Date),
+      tweetedServiceIds: new Set(['SW12345', 'SW12346', 'SW12347']),
+      stationName: 'Clapham Junction'
     })
     
     // Second execution - same delay count (no state change)
     jest.clearAllMocks()
     mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ'])
+    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
+    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
+    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
+    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
     mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
     mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
     mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
@@ -244,7 +379,8 @@ describe('Timer Function Integration Tests', () => {
     mockStateManager.hasStateChanged = jest.fn().mockReturnValue(false)
     mockStateManager.getPreviousState = jest.fn().mockReturnValue({
       delayedCount: 3,
-      lastChecked: new Date()
+      lastChecked: new Date(),
+      tweetedServiceIds: new Set(['SW12345', 'SW12346', 'SW12347'])
     })
     
     // Execute second time
@@ -262,6 +398,10 @@ describe('Timer Function Integration Tests', () => {
     const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
     
     mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ', 'BTN'])
+    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
+    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
+    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
+    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
     mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
     mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
     mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
@@ -296,6 +436,10 @@ describe('Timer Function Integration Tests', () => {
     const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
     
     mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ'])
+    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
+    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
+    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
+    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
     mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
     mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
     mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
@@ -308,7 +452,9 @@ describe('Timer Function Integration Tests', () => {
     mockStateManager.hasStateChanged = jest.fn().mockReturnValue(true)
     mockStateManager.getPreviousState = jest.fn().mockReturnValue({
       delayedCount: 3,
-      lastChecked: new Date()
+      lastChecked: new Date(),
+      tweetedServiceIds: new Set(['SW12345', 'SW12346', 'SW12347']),
+      stationName: 'Clapham Junction'
     })
     mockStateManager.updateState = jest.fn()
     
@@ -318,12 +464,13 @@ describe('Timer Function Integration Tests', () => {
     await timerTrigger(mockTimer, mockContext)
     
     // Verify resolution tweet was posted
-    expect(mockTweetPublisher.postResolutionTweet).toHaveBeenCalledWith('CLJ')
+    expect(mockTweetPublisher.postResolutionTweet).toHaveBeenCalledWith('CLJ', 'Clapham Junction')
     
     // Verify state was updated to no delays
     expect(mockStateManager.updateState).toHaveBeenCalledWith('CLJ', {
       delayedCount: 0,
-      lastChecked: expect.any(Date)
+      lastChecked: expect.any(Date),
+      tweetedServiceIds: new Set<string>()
     })
   })
 })

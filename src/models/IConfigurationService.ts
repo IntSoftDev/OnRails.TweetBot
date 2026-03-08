@@ -85,4 +85,10 @@ export interface IConfigurationService {
   
   /** Get dry run mode flag - when true, tweets are logged but not posted */
   isDryRun(): boolean
+  
+  /** Get array of airport routes for scheduled status updates */
+  getAirportRoutes(): import('./AirportRoute').AirportRoute[]
+  
+  /** Get airport status update schedule CRON expression */
+  getAirportSchedule(): string
 }

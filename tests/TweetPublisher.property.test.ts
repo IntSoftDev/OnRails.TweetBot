@@ -45,7 +45,9 @@ describe('TweetPublisher - Property Tests', () => {
     getDelayReasonMapping: (reason: string) => reason,
     getIOSAppLink: () => iosLink,
     getAndroidAppLink: () => androidLink,
-    isDryRun: () => false
+    isDryRun: () => false,
+    getAirportRoutes: () => [],
+    getAirportSchedule: () => '0 0 6,12,18 * * *'
   })
 
   // Mock OAuth authenticator

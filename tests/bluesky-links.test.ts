@@ -33,7 +33,9 @@ describe('Bluesky Link Facets', () => {
     getDelayReasonMapping: (reason: string) => reason,
     getIOSAppLink: () => 'https://apple.co/4bPigEE',
     getAndroidAppLink: () => 'https://goo.gl/18xEYa',
-    isDryRun: () => false
+    isDryRun: () => false,
+    getAirportRoutes: () => [],
+    getAirportSchedule: () => '0 0 6,12,18 * * *'
   })
 
   beforeEach(() => {

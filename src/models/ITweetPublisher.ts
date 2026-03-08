@@ -39,4 +39,12 @@ export interface ITweetPublisher {
    * @returns true if tweet posted successfully, false if error occurred
    */
   postResolutionTweet(stationCode: string, stationName: string): Promise<boolean>
+  
+  /**
+   * Post a generic tweet with custom content.
+   * 
+   * @param content - Tweet content (max 280 characters)
+   * @returns true if tweet posted successfully, false if error occurred
+   */
+  postGenericTweet(content: string): Promise<boolean>
 }

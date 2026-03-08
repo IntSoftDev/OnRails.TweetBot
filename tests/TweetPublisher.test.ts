@@ -43,7 +43,9 @@ describe('TweetPublisher', () => {
     getDelayReasonMapping: (reason: string) => reason,
     getIOSAppLink: () => iosLink,
     getAndroidAppLink: () => androidLink,
-    isDryRun: () => false
+    isDryRun: () => false,
+    getAirportRoutes: () => [],
+    getAirportSchedule: () => '0 0 6,12,18 * * *'
   })
 
   // Mock OAuth authenticator
@@ -485,11 +487,11 @@ describe('TweetPublisher', () => {
       const result = await publisher.postResolutionTweet('CLJ', 'Clapham Junction')
 
       expect(result).toBe(true)
-      expect(capturedTweetText).toContain('✅ Delays resolved: CLJ → LON (service restored)')
-      expect(capturedTweetText).toContain('#SouthernRail')
-      expect(capturedTweetText).toContain('#Thameslink')
-      expect(capturedTweetText).toContain('iOS: https://apps.apple.com/onrails')
-      expect(capturedTweetText).toContain('Android: https://play.google.com/onrails')
+      expect(capturedTweetText).toContain('✅ Delays at Clapham Junction now resolved. Services returning to normal.')
+      expect(capturedTweetText).toContain('#ClaphamJunction')
+      // Resolution tweets no longer include app links
+      expect(capturedTweetText).not.toContain('iOS:')
+      expect(capturedTweetText).not.toContain('Android:')
     })
 
     it('should handle station with no hashtags', async () => {
@@ -511,8 +513,8 @@ describe('TweetPublisher', () => {
 
       await publisher.postResolutionTweet('XYZ', 'Unknown Station')
 
-      expect(capturedTweetText).toContain('✅ Delays resolved: XYZ → LON (service restored)')
-      expect(capturedTweetText).not.toContain('#')
+      expect(capturedTweetText).toContain('✅ Delays at Unknown Station now resolved. Services returning to normal.')
+      expect(capturedTweetText).toContain('#UnknownStation')
     })
 
     it('should return true on successful post', async () => {

@@ -30,7 +30,9 @@ describe('Airport Hashtags', () => {
     getDelayReasonMapping: (reason: string) => reason,
     getIOSAppLink: () => 'https://ios.app',
     getAndroidAppLink: () => 'https://android.app',
-    isDryRun: () => true
+    isDryRun: () => true,
+    getAirportRoutes: () => [],
+    getAirportSchedule: () => '0 0 6,12,18 * * *'
   })
 
   const createMockOAuth = (): IOAuthAuthenticator => ({

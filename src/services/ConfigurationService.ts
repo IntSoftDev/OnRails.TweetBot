@@ -1,5 +1,6 @@
 import { IConfigurationService } from '../models/IConfigurationService'
 import { ConfigurationError } from '../utils/ConfigurationError'
+import { AirportRoute } from '../models/AirportRoute'
 
 /**
  * Service for managing application settings and configuration.
@@ -352,5 +353,68 @@ export class ConfigurationService implements IConfigurationService {
     // Cache the parsed boolean
     this.cache.set(cacheKey, dryRun)
     return dryRun
+  }
+  
+  getAirportRoutes(): AirportRoute[] {
+    const cacheKey = 'AIRPORT_ROUTES:parsed'
+    
+    // Check cache first
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey)
+    }
+    
+    const routesJson = this.getRequiredConfig('AIRPORT_ROUTES')
+    
+    try {
+      const routes = JSON.parse(routesJson)
+      
+      if (!Array.isArray(routes)) {
+        throw new ConfigurationError('AIRPORT_ROUTES must be a JSON array')
+      }
+      
+      if (routes.length === 0) {
+        throw new ConfigurationError('AIRPORT_ROUTES must contain at least one route')
+      }
+      
+      // Validate each route
+      for (const route of routes) {
+        if (!route.airport || !['Heathrow', 'Gatwick', 'Stansted'].includes(route.airport)) {
+          throw new ConfigurationError(`Invalid airport name: ${route.airport}. Must be Heathrow, Gatwick, or Stansted`)
+        }
+        
+        if (!route.origin || !/^[A-Z]{3}$/.test(route.origin)) {
+          throw new ConfigurationError(`Invalid origin station code: ${route.origin}. Must be 3 uppercase letters`)
+        }
+        
+        if (!route.destination || !/^[A-Z]{3}$/.test(route.destination)) {
+          throw new ConfigurationError(`Invalid destination station code: ${route.destination}. Must be 3 uppercase letters`)
+        }
+        
+        if (!route.routeName || route.routeName.trim() === '') {
+          throw new ConfigurationError('Route name must be non-empty string')
+        }
+      }
+      
+      // Cache the parsed array
+      this.cache.set(cacheKey, routes)
+      return routes
+    } catch (error) {
+      if (error instanceof ConfigurationError) {
+        throw error
+      }
+      throw new ConfigurationError('AIRPORT_ROUTES must be valid JSON array')
+    }
+  }
+  
+  getAirportSchedule(): string {
+    const schedule = this.getOptionalConfig('AIRPORT_SCHEDULE', '0 0 6,12,18 * * *')
+    
+    // Basic CRON validation - check it has 6 parts (seconds minutes hours day month dayOfWeek)
+    const parts = schedule.trim().split(/\s+/)
+    if (parts.length !== 6) {
+      throw new ConfigurationError('AIRPORT_SCHEDULE must be a valid CRON expression with 6 parts')
+    }
+    
+    return schedule
   }
 }

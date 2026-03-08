@@ -4,6 +4,9 @@ export { DelayState } from './DelayState'
 export { OnRailsApiResponse, DelayedTrain } from './OnRailsApiResponse'
 export { TwitterApiRequest } from './TwitterApiRequest'
 export { Configuration } from './Configuration'
+export { AirportRoute } from './AirportRoute'
+export { AirportStatus } from './AirportStatus'
+export { AirportStatusSummary } from './AirportStatusSummary'
 
 // Service Interfaces
 export { IConfigurationService } from './IConfigurationService'
