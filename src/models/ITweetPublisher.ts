@@ -47,4 +47,13 @@ export interface ITweetPublisher {
    * @returns true if tweet posted successfully, false if error occurred
    */
   postGenericTweet(content: string): Promise<boolean>
+  
+  /**
+   * Post a single consolidated tweet for all delayed trains on a route.
+   * Batches multiple trains into one tweet instead of one tweet per train.
+   * 
+   * @param delayInfo - Information about the detected delays (all trains for a route)
+   * @returns true if tweet posted successfully, false if error occurred
+   */
+  postConsolidatedDelayTweet(delayInfo: DelayInfo): Promise<boolean>
 }

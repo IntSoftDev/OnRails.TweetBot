@@ -140,11 +140,15 @@ export class DelayMonitor implements IDelayMonitor {
         // Calculate delay in minutes if not cancelled and we have the necessary data
         let delayMinutes = 0
         if (!isCancelled) {
-          // Only calculate delay if we have std and etd
-          if (train.std && train.etd && train.etd !== 'Cancelled') {
+          // Only calculate delay if we have std and etd as valid time strings (HH:MM)
+          if (train.std && train.etd && /^\d{2}:\d{2}$/.test(train.etd)) {
             delayMinutes = this.calculateDelayMinutes(train.std, train.etd)
+            // Guard against NaN from unexpected parsing issues
+            if (isNaN(delayMinutes) || delayMinutes < 0) {
+              delayMinutes = 0
+            }
           }
-          // If std/etd are null, don't calculate delay (delayMinutes stays 0)
+          // If etd is "On time", "Delayed", "Cancelled", or absent → delayMinutes stays 0
         }
         
         return {

@@ -5,10 +5,22 @@ import { StateManager } from './services/StateManager'
 import { TweetPublisher } from './services/TweetPublisher'
 import { BlueskyPublisher } from './services/BlueskyPublisher'
 import { OAuthAuthenticator } from './services/OAuthAuthenticator'
+import { SmartLinkCooldownTracker } from './services/SmartLinkCooldownTracker'
+import { sharedBudgetTracker } from './services/TweetBudgetTracker'
+import { GlobalServiceDeduplicator } from './services/GlobalServiceDeduplicator'
 import './airportStatusTrigger' // Import airport status trigger to register it
 
 // Persistent state manager instance (survives across function executions)
 const stateManager = new StateManager()
+
+// Shared cooldown tracker instance (survives across warm invocations, resets on cold-start)
+const cooldownTracker = new SmartLinkCooldownTracker(new ConfigurationService())
+
+// Shared tweet budget tracker (survives across warm invocations, resets daily)
+export const budgetTracker = sharedBudgetTracker
+
+// Global service deduplicator (prevents duplicate tweets for same service across routes)
+export const serviceDeduplicator = new GlobalServiceDeduplicator()
 
 /**
  * Azure Timer Function for monitoring train delays and posting tweets.
@@ -35,6 +47,9 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
       context.log('[DRY RUN MODE] Tweets will be logged but not posted to Twitter')
     }
     
+    // Log budget status
+    context.log(`[BUDGET] Daily tweets: ${budgetTracker.getDailyCount()}/${config.getDailyTweetBudget()}, remaining: ${budgetTracker.getRemainingBudget()}`)
+    
     const delayMonitor = new DelayMonitor(config)
     // Use the persistent state manager instance
     
@@ -46,8 +61,8 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
       config.getTwitterAccessTokenSecret()
     )
     
-    // Initialize tweet publisher
-    const tweetPublisher = new TweetPublisher(config, oauth)
+    // Initialize tweet publisher with shared cooldown tracker
+    const tweetPublisher = new TweetPublisher(config, oauth, cooldownTracker)
     
     // Initialize Bluesky publisher if enabled
     let blueskyPublisher: BlueskyPublisher | null = null
@@ -56,7 +71,7 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
       const blueskyAppPassword = config.getBlueskyAppPassword()
       
       if (blueskyIdentifier && blueskyAppPassword) {
-        blueskyPublisher = new BlueskyPublisher(config, blueskyIdentifier, blueskyAppPassword)
+        blueskyPublisher = new BlueskyPublisher(config, blueskyIdentifier, blueskyAppPassword, cooldownTracker)
         context.log('[INFO] Bluesky posting enabled')
       } else {
         context.log('[WARNING] Bluesky enabled but credentials missing')
@@ -113,13 +128,15 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
             // Filter to only new trains we haven't tweeted about
             // AND apply delay threshold: only tweet if delay >= 10 mins OR if cancelled
             // If delayMinutes is 0 (unknown delay), skip the train
+            // AND apply global deduplication: skip trains already tweeted on other routes
             const newTrains = delayInfo.trains?.filter(train => {
               const notTweeted = !tweetedServiceIds.has(train.serviceId)
-              const meetsThreshold = train.isCancelled || (train.delayMinutes > 0 && train.delayMinutes >= 10)
-              return notTweeted && meetsThreshold
+              const meetsThreshold = train.isCancelled || (!isNaN(train.delayMinutes) && train.delayMinutes >= 10)
+              const notDuplicate = !serviceDeduplicator.hasBeenTweeted(train.serviceId)
+              return notTweeted && meetsThreshold && notDuplicate
             }) || []
             
-            context.log(`[DEBUG] New trains to tweet about: ${newTrains.length}`)
+            context.log(`[DEBUG] ${delayInfo.trains?.length || 0} affected services, ${newTrains.length} tweetable (threshold + dedup)`)
             
             if (newTrains.length > 0) {
               // Create a modified delayInfo with only new trains
@@ -129,10 +146,19 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
                 delayedCount: newTrains.length
               }
               
-              // Post to Twitter
-              const twitterSuccess = await tweetPublisher.postDelayTweet(newDelayInfo)
+              // Post consolidated tweet to Twitter (one tweet per route, not per train)
+              // Only post if budget allows; Bluesky always gets posted regardless
+              let twitterSuccess = false
+              if (budgetTracker.canTweet()) {
+                twitterSuccess = await tweetPublisher.postConsolidatedDelayTweet(newDelayInfo)
+                if (twitterSuccess && !config.isDryRun()) {
+                  budgetTracker.recordTweet()
+                }
+              } else {
+                context.log(`[BUDGET] X.com daily budget exhausted. Skipping Twitter post for ${stationCode}`)
+              }
               
-              // Post to Bluesky if enabled
+              // Post to Bluesky if enabled (always, regardless of X.com budget)
               let blueskySuccess = true
               if (blueskyPublisher) {
                 blueskySuccess = await blueskyPublisher.postDelayPost(newDelayInfo)
@@ -140,11 +166,14 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               
               // Count as posted if either platform succeeded
               if (twitterSuccess || blueskySuccess) {
-                tweetsPosted += newTrains.length
+                tweetsPosted++
                 
-                // Add new service IDs to the set
+                // Add new service IDs to the set and mark globally
                 const updatedServiceIds = new Set(tweetedServiceIds)
-                newTrains.forEach(train => updatedServiceIds.add(train.serviceId))
+                newTrains.forEach(train => {
+                  updatedServiceIds.add(train.serviceId)
+                  serviceDeduplicator.markTweeted(train.serviceId)
+                })
                 
                 // Update state after successful tweet
                 stateManager.updateState(stationCode, {
@@ -156,11 +185,29 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               }
             } else {
               context.log(`No new trains to tweet about for ${stationCode}`)
+              // Even though we're not tweeting, update state to reflect current delays still exist
+              // This prevents false "resolved" tweets when delays are ongoing but already tweeted
+              stateManager.updateState(stationCode, {
+                delayedCount: delayInfo.delayedCount,
+                lastChecked: new Date(),
+                tweetedServiceIds: tweetedServiceIds,
+                stationName: delayInfo.originName
+              })
             }
           } else {
             // No delays but state changed (resolution)
             const previousState = stateManager.getPreviousState(stationCode)
             if (previousState && previousState.delayedCount > 0) {
+              // Only post resolution if we actually tweeted about a delay for this station
+              const previousTweetedIds = previousState.tweetedServiceIds || new Set<string>()
+              if (previousTweetedIds.size === 0) {
+                context.log(`Delays resolved for ${stationCode} but no delay tweet was posted — skipping resolution`)
+                stateManager.updateState(stationCode, {
+                  delayedCount: 0,
+                  lastChecked: new Date(),
+                  tweetedServiceIds: new Set<string>()
+                })
+              } else {
               context.log(`Delays resolved for ${stationCode}`)
               
               const stationName = previousState.stationName || stationCode
@@ -171,10 +218,18 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               const alreadyPostedResolution = stateManager.getPreviousState(resolutionKey)
               
               if (!alreadyPostedResolution) {
-                // Post to Twitter
-                const twitterSuccess = await tweetPublisher.postResolutionTweet(stationCode, stationName)
+                // Post to Twitter only if budget allows
+                let twitterSuccess = false
+                if (budgetTracker.canTweet()) {
+                  twitterSuccess = await tweetPublisher.postResolutionTweet(stationCode, stationName)
+                  if (twitterSuccess && !config.isDryRun()) {
+                    budgetTracker.recordTweet()
+                  }
+                } else {
+                  context.log(`[BUDGET] X.com daily budget exhausted. Skipping resolution tweet for ${stationName}`)
+                }
                 
-                // Post to Bluesky if enabled
+                // Post to Bluesky if enabled (always, regardless of X.com budget)
                 let blueskySuccess = true
                 if (blueskyPublisher) {
                   blueskySuccess = await blueskyPublisher.postResolutionPost(stationCode, stationName)
@@ -200,6 +255,7 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
                 lastChecked: new Date(),
                 tweetedServiceIds: new Set<string>()
               })
+              }
             }
           }
         } else {
@@ -246,11 +302,15 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
             // Filter to only new trains we haven't tweeted about
             // AND apply delay threshold: only tweet if delay >= 10 mins OR if cancelled
             // If delayMinutes is 0 (unknown delay), skip the train
+            // AND apply global deduplication: skip trains already tweeted on other routes
             const newTrains = delayInfo.trains?.filter(train => {
               const notTweeted = !tweetedServiceIds.has(train.serviceId)
-              const meetsThreshold = train.isCancelled || (train.delayMinutes > 0 && train.delayMinutes >= 10)
-              return notTweeted && meetsThreshold
+              const meetsThreshold = train.isCancelled || (!isNaN(train.delayMinutes) && train.delayMinutes >= 10)
+              const notDuplicate = !serviceDeduplicator.hasBeenTweeted(train.serviceId)
+              return notTweeted && meetsThreshold && notDuplicate
             }) || []
+            
+            context.log(`[DEBUG] ${delayInfo.trains?.length || 0} affected services, ${newTrains.length} tweetable (threshold + dedup)`)
             
             if (newTrains.length > 0) {
               // Create a modified delayInfo with only new trains
@@ -260,10 +320,19 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
                 delayedCount: newTrains.length
               }
               
-              // Post to Twitter
-              const twitterSuccess = await tweetPublisher.postDelayTweet(newDelayInfo)
+              // Post consolidated tweet to Twitter (one tweet per route, not per train)
+              // Only post if budget allows; Bluesky always gets posted regardless
+              let twitterSuccess = false
+              if (budgetTracker.canTweet()) {
+                twitterSuccess = await tweetPublisher.postConsolidatedDelayTweet(newDelayInfo)
+                if (twitterSuccess && !config.isDryRun()) {
+                  budgetTracker.recordTweet()
+                }
+              } else {
+                context.log(`[BUDGET] X.com daily budget exhausted. Skipping Twitter post for fixed route ${originCode}→${destinationCode}`)
+              }
               
-              // Post to Bluesky if enabled
+              // Post to Bluesky if enabled (always, regardless of X.com budget)
               let blueskySuccess = true
               if (blueskyPublisher) {
                 blueskySuccess = await blueskyPublisher.postDelayPost(newDelayInfo)
@@ -271,11 +340,14 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               
               // Count as posted if either platform succeeded
               if (twitterSuccess || blueskySuccess) {
-                tweetsPosted += newTrains.length
+                tweetsPosted++
                 
-                // Add new service IDs to the set
+                // Add new service IDs to the set and mark globally
                 const updatedServiceIds = new Set(tweetedServiceIds)
-                newTrains.forEach(train => updatedServiceIds.add(train.serviceId))
+                newTrains.forEach(train => {
+                  updatedServiceIds.add(train.serviceId)
+                  serviceDeduplicator.markTweeted(train.serviceId)
+                })
                 
                 // Update state after successful tweet
                 stateManager.updateState(routeKey, {
@@ -287,11 +359,29 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               }
             } else {
               context.log(`No new trains to tweet about for fixed route ${originCode}→${destinationCode}`)
+              // Even though we're not tweeting, update state to reflect current delays still exist
+              // This prevents false "resolved" tweets when delays are ongoing but already tweeted
+              stateManager.updateState(routeKey, {
+                delayedCount: delayInfo.delayedCount,
+                lastChecked: new Date(),
+                tweetedServiceIds: tweetedServiceIds,
+                stationName: delayInfo.originName
+              })
             }
           } else {
             // No delays but state changed (resolution)
             const previousState = stateManager.getPreviousState(routeKey)
             if (previousState && previousState.delayedCount > 0) {
+              // Only post resolution if we actually tweeted about a delay for this route
+              const previousTweetedIds = previousState.tweetedServiceIds || new Set<string>()
+              if (previousTweetedIds.size === 0) {
+                context.log(`Delays resolved for fixed route ${originCode}→${destinationCode} but no delay tweet was posted — skipping resolution`)
+                stateManager.updateState(routeKey, {
+                  delayedCount: 0,
+                  lastChecked: new Date(),
+                  tweetedServiceIds: new Set<string>()
+                })
+              } else {
               context.log(`Delays resolved for fixed route ${originCode}→${destinationCode}`)
               
               const stationName = previousState.stationName || originCode
@@ -302,10 +392,18 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               const alreadyPostedResolution = stateManager.getPreviousState(resolutionKey)
               
               if (!alreadyPostedResolution) {
-                // Post to Twitter
-                const twitterSuccess = await tweetPublisher.postResolutionTweet(originCode, stationName)
+                // Post to Twitter only if budget allows
+                let twitterSuccess = false
+                if (budgetTracker.canTweet()) {
+                  twitterSuccess = await tweetPublisher.postResolutionTweet(originCode, stationName)
+                  if (twitterSuccess && !config.isDryRun()) {
+                    budgetTracker.recordTweet()
+                  }
+                } else {
+                  context.log(`[BUDGET] X.com daily budget exhausted. Skipping resolution tweet for ${stationName}`)
+                }
                 
-                // Post to Bluesky if enabled
+                // Post to Bluesky if enabled (always, regardless of X.com budget)
                 let blueskySuccess = true
                 if (blueskyPublisher) {
                   blueskySuccess = await blueskyPublisher.postResolutionPost(originCode, stationName)
@@ -331,6 +429,7 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
                 lastChecked: new Date(),
                 tweetedServiceIds: new Set<string>()
               })
+              }
             }
           }
         } else {
@@ -344,6 +443,7 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
     
     // Log execution summary
     context.log(`Execution complete: ${stationsChecked} routes checked (${stationCodes.length} bidirectional + ${fixedRoutes.length} fixed), ${delaysDetected} delays detected, ${tweetsPosted} posts published`)
+    context.log(`[BUDGET] End of run - Daily tweets: ${budgetTracker.getDailyCount()}, remaining: ${budgetTracker.getRemainingBudget()}`)
     
   } catch (error) {
     // Catch and log all exceptions

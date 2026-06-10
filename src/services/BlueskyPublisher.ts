@@ -2,6 +2,9 @@ import axios from 'axios'
 import { IBlueskyPublisher } from '../models/IBlueskyPublisher'
 import { IConfigurationService } from '../models/IConfigurationService'
 import { DelayInfo, TrainDelay } from '../models/DelayInfo'
+import { ISmartLinkCooldownTracker } from '../models/SmartLink'
+
+const AIRPORT_STATION_CODES = new Set(['GTW', 'HXX', 'SSD', 'LTN', 'LGW', 'STN', 'LHR'])
 
 /**
  * Service for publishing posts to Bluesky.
@@ -20,7 +23,8 @@ export class BlueskyPublisher implements IBlueskyPublisher {
   constructor(
     private readonly config: IConfigurationService,
     private readonly identifier: string,
-    private readonly appPassword: string
+    private readonly appPassword: string,
+    private readonly cooldownTracker?: ISmartLinkCooldownTracker
   ) {}
 
   /**
@@ -114,10 +118,13 @@ export class BlueskyPublisher implements IBlueskyPublisher {
     let line2: string
     if (train.isCancelled) {
       line2 = '🚫 Cancelled'
-    } else if (train.delayMinutes > 0) {
-      line2 = `⏱ Delayed ${train.delayMinutes} mins`
     } else {
-      line2 = '⏱ Delayed'
+      const delayMins = isNaN(train.delayMinutes) ? 0 : train.delayMinutes
+      if (delayMins > 0) {
+        line2 = `⏱ Delayed ${delayMins} mins`
+      } else {
+        line2 = '⏱ Delayed'
+      }
     }
     
     // Line 3: Reason (if available) - try to map to shorter version
@@ -139,35 +146,125 @@ export class BlueskyPublisher implements IBlueskyPublisher {
     const originAirportHashtag = this.config.getAirportHashtag(delayInfo.stationCode)
     const destinationAirportHashtag = train.destinationCode ? this.config.getAirportHashtag(train.destinationCode) : ''
     
-    const allHashtags = [originHashtag, destinationHashtag, operatorHashtag, originAirportHashtag, destinationAirportHashtag].filter(tag => tag.length > 0)
+    const allHashtags = [...new Set([originHashtag, destinationHashtag, operatorHashtag, originAirportHashtag, destinationAirportHashtag].filter(tag => tag.length > 0))]
     const hashtagLine = allHashtags.length > 0 ? allHashtags.join(' ') : ''
     
-    // App links section
-    const iosLink = this.config.getIOSAppLink()
-    const androidLink = this.config.getAndroidAppLink()
+    // Determine post type and smart link mode
+    const postType = train.isCancelled ? 'cancel' : 'delay'
+    const smartLinkBaseUrl = this.config.getSmartLinkBaseUrl()
     
-    const appSection = []
-    if (iosLink || androidLink) {
-      appSection.push('Live rail status in the On Rails app')
-      if (iosLink) appSection.push(`iOS: ${iosLink}`)
-      if (androidLink) appSection.push(`Android: ${androidLink}`)
+    // Build app section based on smart link configuration
+    const appSection: string[] = []
+    
+    if (smartLinkBaseUrl) {
+      // Smart link mode
+      if (this.cooldownTracker && !this.cooldownTracker.isOnCooldown(delayInfo.stationCode, postType)) {
+        const isAirportRoute = AIRPORT_STATION_CODES.has(delayInfo.stationCode)
+        const effectivePostType = isAirportRoute ? 'airport' : postType
+        const { campaign, cta } = this.config.getCampaignMapping(effectivePostType)
+        const destinationContext = train.destinationCode ? `_${train.destinationCode.toLowerCase()}` : ''
+        const context = `${delayInfo.stationCode.toLowerCase()}${destinationContext}_${postType}`
+        const smartLinkUrl = this.config.buildSmartLink(campaign, 'bluesky', context)
+        
+        if (smartLinkUrl) {
+          appSection.push(cta)
+          appSection.push(smartLinkUrl)
+          this.cooldownTracker.recordLink(delayInfo.stationCode, postType)
+        }
+      }
+      // If on cooldown: omit app section entirely (appSection stays empty)
+    } else {
+      // Fallback to dual iOS/Android links
+      const iosLink = this.config.getIOSAppLink()
+      const androidLink = this.config.getAndroidAppLink()
+      
+      if (iosLink || androidLink) {
+        const appText = train.isCancelled 
+          ? 'Replan your journey with the On Rails app'
+          : 'Live rail status in the On Rails app'
+        appSection.push(appText)
+        if (iosLink) appSection.push(`iOS: ${iosLink}`)
+        if (androidLink) appSection.push(`Android: ${androidLink}`)
+      }
     }
     
-    // Combine all parts
-    const parts = [line1, line2, line3, '', hashtagLine, ...appSection].filter(part => part.length > 0)
-    let fullPost = parts.join('\n')
-    
-    // If exceeds limit, try removing the reason line (Bluesky has 300 char limit vs Twitter's 280)
+    // Combine all parts: line1, line2, line3 (reason), CTA, URL, hashtags
+    // Truncation cascade (Requirements 5.7, 5.8, 7.4):
+    //   1. Remove reason line
+    //   2. Remove CTA line (keep link URL)
+    //   3. Remove hashtags
+    //   4. Remove link (last resort)
+    // Final post must never exceed 300 characters.
+
+    // Identify the CTA and link URL from appSection
+    // Smart link mode: appSection = [cta, url]
+    // Dual-link mode: appSection = [appText, "iOS: ...", "Android: ..."]
+    const isSmartLinkMode = !!smartLinkBaseUrl
+    let ctaLine = ''
+    let linkLine = ''
+    let extraAppLines: string[] = []
+
+    if (isSmartLinkMode && appSection.length === 2) {
+      ctaLine = appSection[0]
+      linkLine = appSection[1]
+    } else if (!isSmartLinkMode && appSection.length > 0) {
+      // Dual-link mode: treat the whole appSection as non-truncatable block
+      // (CTA text + iOS + Android lines kept together)
+      extraAppLines = appSection
+    }
+
+    // Helper to join non-empty parts
+    const joinParts = (p: string[]) => p.filter(part => part.length > 0).join('\n')
+
+    // Try full post first
+    let fullPost: string
+    if (isSmartLinkMode) {
+      fullPost = joinParts([line1, line2, line3, ctaLine, linkLine, hashtagLine])
+    } else {
+      fullPost = joinParts([line1, line2, line3, ...extraAppLines, hashtagLine])
+    }
+
+    // Step 1: Remove reason line
     if (fullPost.length > this.MAX_POST_LENGTH && line3) {
-      const partsWithoutReason = [line1, line2, '', hashtagLine, ...appSection].filter(part => part.length > 0)
-      fullPost = partsWithoutReason.join('\n')
+      if (isSmartLinkMode) {
+        fullPost = joinParts([line1, line2, ctaLine, linkLine, hashtagLine])
+      } else {
+        fullPost = joinParts([line1, line2, ...extraAppLines, hashtagLine])
+      }
     }
-    
+
+    // Step 2: Remove CTA line (keep link URL) — only applies in smart link mode
+    if (fullPost.length > this.MAX_POST_LENGTH && isSmartLinkMode && ctaLine) {
+      fullPost = joinParts([line1, line2, linkLine, hashtagLine])
+    }
+
+    // Step 3: Remove hashtags
+    if (fullPost.length > this.MAX_POST_LENGTH && hashtagLine) {
+      if (isSmartLinkMode) {
+        fullPost = joinParts([line1, line2, linkLine])
+      } else {
+        fullPost = joinParts([line1, line2, ...extraAppLines])
+      }
+    }
+
+    // Step 4: Remove link (last resort) — only applies in smart link mode
+    if (fullPost.length > this.MAX_POST_LENGTH && isSmartLinkMode && linkLine) {
+      fullPost = joinParts([line1, line2])
+    }
+
+    // Final safety: hard-truncate if still over (should not happen in practice)
+    if (fullPost.length > this.MAX_POST_LENGTH) {
+      fullPost = fullPost.substring(0, this.MAX_POST_LENGTH)
+    }
+
     return fullPost
   }
 
   /**
    * Format a resolution post.
+   * Resolution posts never include a smart link, CTA, or app section
+   * regardless of smart link configuration or cooldown state.
+   * (Requirements 5.3, 9.9)
    */
   private formatResolutionPost(stationName: string): string {
       // Format: ✅ Delays at <station name> now resolved. Services returning to normal. <hashtags>
@@ -176,7 +273,7 @@ export class BlueskyPublisher implements IBlueskyPublisher {
       // Hashtags - just origin hashtag
       const originHashtag = stationName ? `#${stationName.replace(/\s+/g, '')}` : ''
 
-      // Combine message and hashtag on same line
+      // Combine message and hashtag on same line (no app links, no smart link, no CTA)
       return `${message} ${originHashtag}`.trim()
     }
 

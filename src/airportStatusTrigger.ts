@@ -7,6 +7,7 @@ import { OAuthAuthenticator } from './services/OAuthAuthenticator'
 import { AirportStatusAggregator } from './services/AirportStatusAggregator'
 import { AirportTweetFormatter } from './services/AirportTweetFormatter'
 import { AirportRoute, DelayInfo } from './models'
+import { sharedBudgetTracker as budgetTracker } from './services/TweetBudgetTracker'
 
 /**
  * Azure Timer Function for posting scheduled airport rail status updates.
@@ -25,6 +26,9 @@ async function airportStatusTrigger(_timer: Timer, context: InvocationContext): 
     if (config.isDryRun()) {
       context.log('[DRY RUN MODE] Tweets will be logged but not posted to Twitter')
     }
+    
+    // Log budget status
+    context.log(`[BUDGET] Daily tweets: ${budgetTracker.getDailyCount()}/${config.getDailyTweetBudget()}, remaining: ${budgetTracker.getRemainingBudget()}`)
     
     const delayMonitor = new DelayMonitor(config)
     const aggregator = new AirportStatusAggregator()
@@ -103,10 +107,18 @@ async function airportStatusTrigger(_timer: Timer, context: InvocationContext): 
     const tweetContent = formatter.formatStatusTweet(statusSummary)
     context.log(`Tweet content (${tweetContent.length} chars):\n${tweetContent}`)
     
-    // Post to Twitter
-    const twitterSuccess = await tweetPublisher.postGenericTweet(tweetContent)
+    // Post to Twitter only if budget allows
+    let twitterSuccess = false
+    if (budgetTracker.canTweet()) {
+      twitterSuccess = await tweetPublisher.postGenericTweet(tweetContent)
+      if (twitterSuccess && !config.isDryRun()) {
+        budgetTracker.recordTweet()
+      }
+    } else {
+      context.log('[BUDGET] X.com daily budget exhausted. Skipping airport status tweet on Twitter.')
+    }
     
-    // Post to Bluesky if enabled
+    // Post to Bluesky if enabled (always, regardless of X.com budget)
     let blueskySuccess = true
     if (blueskyPublisher) {
       blueskySuccess = await blueskyPublisher.postGenericPost(tweetContent)
@@ -123,6 +135,7 @@ async function airportStatusTrigger(_timer: Timer, context: InvocationContext): 
     
     // Log execution summary
     context.log(`Execution complete: ${routesChecked} routes checked, ${routesFailed} routes failed, tweet ${success ? 'posted' : 'failed'}`)
+    context.log(`[BUDGET] End of run - Daily tweets: ${budgetTracker.getDailyCount()}, remaining: ${budgetTracker.getRemainingBudget()}`)
     
   } catch (error) {
     // Catch and log all exceptions

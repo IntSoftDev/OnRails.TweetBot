@@ -1,5 +1,5 @@
 import { InvocationContext, Timer } from '@azure/functions'
-import timerTrigger from '../src/index'
+import timerTrigger, { budgetTracker, serviceDeduplicator } from '../src/index'
 import { ConfigurationService } from '../src/services/ConfigurationService'
 import { DelayMonitor } from '../src/services/DelayMonitor'
 import { StateManager } from '../src/services/StateManager'
@@ -16,9 +16,23 @@ jest.mock('../src/services/OAuthAuthenticator')
 describe('Timer Function Integration Tests', () => {
   let mockContext: InvocationContext
   let mockTimer: Timer
+  let mockConfig: jest.Mocked<ConfigurationService>
+  let mockDelayMonitor: jest.Mocked<DelayMonitor>
+  let mockStateManager: jest.Mocked<StateManager>
+  let mockTweetPublisher: jest.Mocked<TweetPublisher>
   
   beforeEach(() => {
     jest.clearAllMocks()
+    
+    // Reset module-level singletons between tests
+    serviceDeduplicator.reset()
+    budgetTracker.reset()
+    
+    // Get prototype references (jest auto-mock shares these across instances)
+    mockConfig = ConfigurationService.prototype as jest.Mocked<ConfigurationService>
+    mockDelayMonitor = DelayMonitor.prototype as jest.Mocked<DelayMonitor>
+    mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
+    mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
     
     // Create mock context
     mockContext = {
@@ -61,22 +75,24 @@ describe('Timer Function Integration Tests', () => {
     } as Timer
   })
   
+  function setupCommonConfig() {
+    ;(mockConfig.isDryRun as jest.Mock).mockReturnValue(false)
+    ;(mockConfig.isWithinActiveHours as jest.Mock).mockReturnValue(true)
+    ;(mockConfig.isBlueskyEnabled as jest.Mock).mockReturnValue(false)
+    ;(mockConfig.isOutboundPeriod as jest.Mock).mockReturnValue(true)
+    ;(mockConfig.getActiveStartTime as jest.Mock).mockReturnValue('06:00')
+    ;(mockConfig.getActiveEndTime as jest.Mock).mockReturnValue('21:00')
+    ;(mockConfig.getDailyTweetBudget as jest.Mock).mockReturnValue(50)
+    ;(mockConfig.getFixedRoutes as jest.Mock).mockReturnValue([])
+    ;(mockConfig.getTwitterConsumerKey as jest.Mock).mockReturnValue('test-key')
+    ;(mockConfig.getTwitterConsumerSecret as jest.Mock).mockReturnValue('test-secret')
+    ;(mockConfig.getTwitterAccessToken as jest.Mock).mockReturnValue('test-token')
+    ;(mockConfig.getTwitterAccessTokenSecret as jest.Mock).mockReturnValue('test-token-secret')
+  }
+  
   test('End-to-end flow with mocked APIs - delays detected and tweet posted', async () => {
-    // Setup mocks
-    const mockConfig = ConfigurationService.prototype as jest.Mocked<ConfigurationService>
-    const mockDelayMonitor = DelayMonitor.prototype as jest.Mocked<DelayMonitor>
-    const mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
-    const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
-    
-    mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ', 'BTN'])
-    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
-    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
-    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
-    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
-    mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-    mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-    mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-    mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+    setupCommonConfig()
+    ;(mockConfig.getStationCodes as jest.Mock).mockReturnValue(['CLJ', 'BTN'])
     
     const delayInfo: DelayInfo = {
       stationCode: 'CLJ',
@@ -125,17 +141,18 @@ describe('Timer Function Integration Tests', () => {
       ]
     }
     
-    mockDelayMonitor.checkDelays = jest.fn().mockImplementation((stationCode: string) => {
+    ;(mockDelayMonitor.checkDelays as jest.Mock).mockImplementation((stationCode: string) => {
       if (stationCode === 'CLJ') return Promise.resolve(delayInfo)
       return Promise.resolve(null)
     })
     
-    mockStateManager.hasStateChanged = jest.fn().mockReturnValue(true)
-    mockStateManager.getPreviousState = jest.fn().mockReturnValue(null)
-    mockStateManager.updateState = jest.fn()
+    ;(mockStateManager.hasStateChanged as jest.Mock).mockReturnValue(true)
+    ;(mockStateManager.getPreviousState as jest.Mock).mockReturnValue(null)
+    ;(mockStateManager.updateState as jest.Mock).mockReturnValue(undefined)
     
-    mockTweetPublisher.postDelayTweet = jest.fn().mockResolvedValue(true)
-    mockTweetPublisher.postResolutionTweet = jest.fn().mockResolvedValue(true)
+    ;(mockTweetPublisher.postConsolidatedDelayTweet as jest.Mock).mockResolvedValue(true)
+    ;(mockTweetPublisher.postDelayTweet as jest.Mock).mockResolvedValue(true)
+    ;(mockTweetPublisher.postResolutionTweet as jest.Mock).mockResolvedValue(true)
     
     // Execute function
     await timerTrigger(mockTimer, mockContext)
@@ -148,8 +165,8 @@ describe('Timer Function Integration Tests', () => {
     expect(mockStateManager.hasStateChanged).toHaveBeenCalledWith('CLJ', delayInfo)
     expect(mockStateManager.hasStateChanged).toHaveBeenCalledWith('BTN', null)
     
-    // Verify tweet was posted for CLJ
-    expect(mockTweetPublisher.postDelayTweet).toHaveBeenCalledWith({
+    // Verify consolidated tweet was posted for CLJ (one tweet for all trains on the route)
+    expect(mockTweetPublisher.postConsolidatedDelayTweet).toHaveBeenCalledWith({
       ...delayInfo,
       trains: delayInfo.trains,
       delayedCount: 3
@@ -171,25 +188,12 @@ describe('Timer Function Integration Tests', () => {
     expect(summaryLog).toBeDefined()
     expect(summaryLog![0]).toContain('2 routes checked')
     expect(summaryLog![0]).toContain('1 delays detected')
-    expect(summaryLog![0]).toContain('3 posts published')
+    expect(summaryLog![0]).toContain('1 posts published')
   })
   
   test('Multiple stations with mixed results - some succeed, some fail', async () => {
-    // Setup mocks
-    const mockConfig = ConfigurationService.prototype as jest.Mocked<ConfigurationService>
-    const mockDelayMonitor = DelayMonitor.prototype as jest.Mocked<DelayMonitor>
-    const mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
-    const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
-    
-    mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ', 'BTN', 'RDG'])
-    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
-    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
-    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
-    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
-    mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-    mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-    mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-    mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+    setupCommonConfig()
+    ;(mockConfig.getStationCodes as jest.Mock).mockReturnValue(['CLJ', 'BTN', 'RDG'])
     
     const cljDelayInfo: DelayInfo = {
       stationCode: 'CLJ',
@@ -227,23 +231,24 @@ describe('Timer Function Integration Tests', () => {
     }
     
     // CLJ has delays, BTN fails, RDG has no delays
-    mockDelayMonitor.checkDelays = jest.fn().mockImplementation((stationCode: string) => {
+    ;(mockDelayMonitor.checkDelays as jest.Mock).mockImplementation((stationCode: string) => {
       if (stationCode === 'CLJ') return Promise.resolve(cljDelayInfo)
       if (stationCode === 'BTN') throw new Error('API failure')
       return Promise.resolve(null)
     })
     
-    mockStateManager.hasStateChanged = jest.fn().mockReturnValue(true)
-    mockStateManager.getPreviousState = jest.fn().mockReturnValue(null)
-    mockStateManager.updateState = jest.fn()
+    ;(mockStateManager.hasStateChanged as jest.Mock).mockReturnValue(true)
+    ;(mockStateManager.getPreviousState as jest.Mock).mockReturnValue(null)
+    ;(mockStateManager.updateState as jest.Mock).mockReturnValue(undefined)
     
-    mockTweetPublisher.postDelayTweet = jest.fn().mockResolvedValue(true)
-    mockTweetPublisher.postResolutionTweet = jest.fn().mockResolvedValue(true)
+    ;(mockTweetPublisher.postConsolidatedDelayTweet as jest.Mock).mockResolvedValue(true)
+    ;(mockTweetPublisher.postDelayTweet as jest.Mock).mockResolvedValue(true)
+    ;(mockTweetPublisher.postResolutionTweet as jest.Mock).mockResolvedValue(true)
     
     // Execute function
     await timerTrigger(mockTimer, mockContext)
     
-    // Verify all stations were checked
+    // Verify all stations were checked (BTN throws but CLJ and RDG still run)
     expect(mockDelayMonitor.checkDelays).toHaveBeenCalledTimes(3)
     
     // Verify error was logged for BTN
@@ -254,8 +259,8 @@ describe('Timer Function Integration Tests', () => {
     )
     expect(btnError).toBeDefined()
     
-    // Verify tweet was posted for CLJ
-    expect(mockTweetPublisher.postDelayTweet).toHaveBeenCalledWith({
+    // Verify consolidated tweet was posted for CLJ
+    expect(mockTweetPublisher.postConsolidatedDelayTweet).toHaveBeenCalledWith({
       ...cljDelayInfo,
       trains: cljDelayInfo.trains,
       delayedCount: 2
@@ -278,21 +283,8 @@ describe('Timer Function Integration Tests', () => {
   })
   
   test('State persistence across multiple function executions', async () => {
-    // Setup mocks
-    const mockConfig = ConfigurationService.prototype as jest.Mocked<ConfigurationService>
-    const mockDelayMonitor = DelayMonitor.prototype as jest.Mocked<DelayMonitor>
-    const mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
-    const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
-    
-    mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ'])
-    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
-    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
-    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
-    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
-    mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-    mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-    mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-    mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+    setupCommonConfig()
+    ;(mockConfig.getStationCodes as jest.Mock).mockReturnValue(['CLJ'])
     
     const delayInfo: DelayInfo = {
       stationCode: 'CLJ',
@@ -341,19 +333,20 @@ describe('Timer Function Integration Tests', () => {
       ]
     }
     
-    mockDelayMonitor.checkDelays = jest.fn().mockResolvedValue(delayInfo)
+    ;(mockDelayMonitor.checkDelays as jest.Mock).mockResolvedValue(delayInfo)
     
     // First execution - no previous state
-    mockStateManager.hasStateChanged = jest.fn().mockReturnValueOnce(true)
-    mockStateManager.getPreviousState = jest.fn().mockReturnValueOnce(null)
-    mockStateManager.updateState = jest.fn()
-    mockTweetPublisher.postDelayTweet = jest.fn().mockResolvedValue(true)
+    ;(mockStateManager.hasStateChanged as jest.Mock).mockReturnValueOnce(true)
+    ;(mockStateManager.getPreviousState as jest.Mock).mockReturnValueOnce(null)
+    ;(mockStateManager.updateState as jest.Mock).mockReturnValue(undefined)
+    ;(mockTweetPublisher.postConsolidatedDelayTweet as jest.Mock).mockResolvedValue(true)
+    ;(mockTweetPublisher.postDelayTweet as jest.Mock).mockResolvedValue(true)
     
     // Execute first time
     await timerTrigger(mockTimer, mockContext)
     
-    // Verify tweet was posted
-    expect(mockTweetPublisher.postDelayTweet).toHaveBeenCalledTimes(1)
+    // Verify consolidated tweet was posted
+    expect(mockTweetPublisher.postConsolidatedDelayTweet).toHaveBeenCalledTimes(1)
     
     // Verify state was updated
     expect(mockStateManager.updateState).toHaveBeenCalledWith('CLJ', {
@@ -365,57 +358,41 @@ describe('Timer Function Integration Tests', () => {
     
     // Second execution - same delay count (no state change)
     jest.clearAllMocks()
-    mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ'])
-    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
-    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
-    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
-    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
-    mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-    mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-    mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-    mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+    setupCommonConfig()
+    ;(mockConfig.getStationCodes as jest.Mock).mockReturnValue(['CLJ'])
     
-    mockDelayMonitor.checkDelays = jest.fn().mockResolvedValue(delayInfo)
-    mockStateManager.hasStateChanged = jest.fn().mockReturnValue(false)
-    mockStateManager.getPreviousState = jest.fn().mockReturnValue({
+    ;(mockDelayMonitor.checkDelays as jest.Mock).mockResolvedValue(delayInfo)
+    ;(mockStateManager.hasStateChanged as jest.Mock).mockReturnValue(false)
+    ;(mockStateManager.getPreviousState as jest.Mock).mockReturnValue({
       delayedCount: 3,
       lastChecked: new Date(),
       tweetedServiceIds: new Set(['SW12345', 'SW12346', 'SW12347'])
     })
+    ;(mockTweetPublisher.postConsolidatedDelayTweet as jest.Mock).mockResolvedValue(true)
+    ;(mockTweetPublisher.postDelayTweet as jest.Mock).mockResolvedValue(true)
     
     // Execute second time
     await timerTrigger(mockTimer, mockContext)
     
     // Verify tweet was NOT posted (no state change)
+    expect(mockTweetPublisher.postConsolidatedDelayTweet).not.toHaveBeenCalled()
     expect(mockTweetPublisher.postDelayTweet).not.toHaveBeenCalled()
   })
   
   test('First execution with no previous state', async () => {
-    // Setup mocks
-    const mockConfig = ConfigurationService.prototype as jest.Mocked<ConfigurationService>
-    const mockDelayMonitor = DelayMonitor.prototype as jest.Mocked<DelayMonitor>
-    const mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
-    const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
+    setupCommonConfig()
+    ;(mockConfig.getStationCodes as jest.Mock).mockReturnValue(['CLJ', 'BTN'])
     
-    mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ', 'BTN'])
-    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
-    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
-    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
-    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
-    mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-    mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-    mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-    mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
-    
-    mockDelayMonitor.checkDelays = jest.fn().mockResolvedValue(null)
+    ;(mockDelayMonitor.checkDelays as jest.Mock).mockResolvedValue(null)
     
     // No previous state for any station
-    mockStateManager.hasStateChanged = jest.fn().mockReturnValue(true)
-    mockStateManager.getPreviousState = jest.fn().mockReturnValue(null)
-    mockStateManager.updateState = jest.fn()
+    ;(mockStateManager.hasStateChanged as jest.Mock).mockReturnValue(true)
+    ;(mockStateManager.getPreviousState as jest.Mock).mockReturnValue(null)
+    ;(mockStateManager.updateState as jest.Mock).mockReturnValue(undefined)
     
-    mockTweetPublisher.postDelayTweet = jest.fn().mockResolvedValue(true)
-    mockTweetPublisher.postResolutionTweet = jest.fn().mockResolvedValue(true)
+    ;(mockTweetPublisher.postConsolidatedDelayTweet as jest.Mock).mockResolvedValue(true)
+    ;(mockTweetPublisher.postDelayTweet as jest.Mock).mockResolvedValue(true)
+    ;(mockTweetPublisher.postResolutionTweet as jest.Mock).mockResolvedValue(true)
     
     // Execute function
     await timerTrigger(mockTimer, mockContext)
@@ -424,41 +401,34 @@ describe('Timer Function Integration Tests', () => {
     expect(mockStateManager.hasStateChanged).toHaveBeenCalledTimes(2)
     
     // Verify no tweets were posted (no delays and no previous state with delays)
+    expect(mockTweetPublisher.postConsolidatedDelayTweet).not.toHaveBeenCalled()
     expect(mockTweetPublisher.postDelayTweet).not.toHaveBeenCalled()
     expect(mockTweetPublisher.postResolutionTweet).not.toHaveBeenCalled()
   })
   
   test('Resolution tweet posted when delays are resolved', async () => {
-    // Setup mocks
-    const mockConfig = ConfigurationService.prototype as jest.Mocked<ConfigurationService>
-    const mockDelayMonitor = DelayMonitor.prototype as jest.Mocked<DelayMonitor>
-    const mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
-    const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
-    
-    mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ'])
-    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
-    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
-    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
-    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
-    mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-    mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-    mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-    mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+    setupCommonConfig()
+    ;(mockConfig.getStationCodes as jest.Mock).mockReturnValue(['CLJ'])
     
     // No delays now
-    mockDelayMonitor.checkDelays = jest.fn().mockResolvedValue(null)
+    ;(mockDelayMonitor.checkDelays as jest.Mock).mockResolvedValue(null)
     
     // State changed (previously had delays)
-    mockStateManager.hasStateChanged = jest.fn().mockReturnValue(true)
-    mockStateManager.getPreviousState = jest.fn().mockReturnValue({
-      delayedCount: 3,
-      lastChecked: new Date(),
-      tweetedServiceIds: new Set(['SW12345', 'SW12346', 'SW12347']),
-      stationName: 'Clapham Junction'
+    ;(mockStateManager.hasStateChanged as jest.Mock).mockReturnValue(true)
+    ;(mockStateManager.getPreviousState as jest.Mock).mockImplementation((key: string) => {
+      if (key === 'CLJ') {
+        return {
+          delayedCount: 3,
+          lastChecked: new Date(),
+          tweetedServiceIds: new Set(['SW12345', 'SW12346', 'SW12347']),
+          stationName: 'Clapham Junction'
+        }
+      }
+      return null // resolution key and other keys return null
     })
-    mockStateManager.updateState = jest.fn()
+    ;(mockStateManager.updateState as jest.Mock).mockReturnValue(undefined)
     
-    mockTweetPublisher.postResolutionTweet = jest.fn().mockResolvedValue(true)
+    ;(mockTweetPublisher.postResolutionTweet as jest.Mock).mockResolvedValue(true)
     
     // Execute function
     await timerTrigger(mockTimer, mockContext)

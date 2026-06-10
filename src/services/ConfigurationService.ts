@@ -1,6 +1,7 @@
 import { IConfigurationService } from '../models/IConfigurationService'
 import { ConfigurationError } from '../utils/ConfigurationError'
 import { AirportRoute } from '../models/AirportRoute'
+import { DEFAULT_CAMPAIGN_HOOKS, SmartLinkCampaign, SmartLinkSource } from '../models/SmartLink'
 
 /**
  * Service for managing application settings and configuration.
@@ -416,5 +417,150 @@ export class ConfigurationService implements IConfigurationService {
     }
     
     return schedule
+  }
+
+  getSmartLinkBaseUrl(): string {
+    const cacheKey = 'SMART_LINK_BASE_URL:validated'
+
+    // Check cache first
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey)
+    }
+
+    const value = process.env['SMART_LINK_BASE_URL']
+
+    // Return empty string if not set, empty, or whitespace-only
+    if (!value || value.trim() === '') {
+      this.cache.set(cacheKey, '')
+      return ''
+    }
+
+    // Validate it starts with http:// or https://
+    if (!value.startsWith('http://') && !value.startsWith('https://')) {
+      this.cache.set(cacheKey, '')
+      return ''
+    }
+
+    this.cache.set(cacheKey, value)
+    return value
+  }
+
+  buildSmartLink(campaign: string, source: string, context?: string): string {
+    const ACCEPTED_CAMPAIGNS: SmartLinkCampaign[] = ['widget', 'commute', 'delays', 'airport', 'home-work', 'postcode']
+    const ACCEPTED_SOURCES: SmartLinkSource[] = ['x', 'bluesky', 'linkedin', 'instagram', 'reddit']
+    const CONTEXT_PATTERN = /^[a-z0-9_-]{1,50}$/
+
+    // Get base URL - return empty if not configured
+    const baseUrl = this.getSmartLinkBaseUrl()
+    if (baseUrl === '') {
+      return ''
+    }
+
+    // Validate campaign
+    if (!ACCEPTED_CAMPAIGNS.includes(campaign as SmartLinkCampaign)) {
+      return ''
+    }
+
+    // Validate source
+    if (!ACCEPTED_SOURCES.includes(source as SmartLinkSource)) {
+      return ''
+    }
+
+    // Validate context if provided
+    if (context !== undefined && context !== '') {
+      if (!CONTEXT_PATTERN.test(context)) {
+        return ''
+      }
+    }
+
+    // Strip trailing slash from base URL
+    const base = baseUrl.replace(/\/+$/, '')
+
+    // Construct URL
+    let url = `${base}/go/${campaign}?s=${source}`
+
+    // Append context if provided and non-empty
+    if (context !== undefined && context !== '') {
+      url += `&c=${context}`
+    }
+
+    return url
+  }
+
+  getCampaignMapping(postType: 'delay' | 'cancel' | 'airport'): { campaign: string; cta: string } {
+    const cacheKey = 'CAMPAIGN_HOOKS:parsed'
+
+    if (!this.cache.has(cacheKey)) {
+      const hooksJson = process.env['CAMPAIGN_HOOKS']
+
+      if (!hooksJson || hooksJson.trim() === '') {
+        this.cache.set(cacheKey, DEFAULT_CAMPAIGN_HOOKS)
+      } else {
+        try {
+          const parsed = JSON.parse(hooksJson)
+          this.cache.set(cacheKey, { ...DEFAULT_CAMPAIGN_HOOKS, ...parsed })
+        } catch (error) {
+          console.warn('CAMPAIGN_HOOKS contains invalid JSON, falling back to defaults')
+          this.cache.set(cacheKey, DEFAULT_CAMPAIGN_HOOKS)
+        }
+      }
+    }
+
+    const hooks = this.cache.get(cacheKey)
+    const mapping = hooks[postType]
+
+    return { campaign: mapping.campaign, cta: mapping.cta }
+  }
+
+  getSmartLinkCooldownMinutes(): number {
+    const cacheKey = 'SMART_LINK_COOLDOWN_MINUTES:parsed'
+
+    // Check cache first
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey)
+    }
+
+    const value = process.env['SMART_LINK_COOLDOWN_MINUTES']
+
+    if (!value || value.trim() === '') {
+      this.cache.set(cacheKey, 120)
+      return 120
+    }
+
+    const parsed = parseInt(value, 10)
+
+    if (isNaN(parsed) || parsed <= 0) {
+      this.cache.set(cacheKey, 120)
+      return 120
+    }
+
+    this.cache.set(cacheKey, parsed)
+    return parsed
+  }
+
+  getDailyTweetBudget(): number {
+    const cacheKey = 'DAILY_TWEET_BUDGET:parsed'
+
+    // Check cache first
+    if (this.cache.has(cacheKey)) {
+      return this.cache.get(cacheKey)
+    }
+
+    const value = process.env['DAILY_TWEET_BUDGET']
+
+    if (!value || value.trim() === '') {
+      this.cache.set(cacheKey, 50)
+      return 50
+    }
+
+    const parsed = parseInt(value, 10)
+
+    if (isNaN(parsed) || parsed <= 0) {
+      this.cache.set(cacheKey, 50)
+      return 50
+    }
+
+    this.cache.set(cacheKey, parsed)
+    return parsed
   }
 }
