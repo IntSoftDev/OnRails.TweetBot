@@ -166,7 +166,7 @@ export class TweetPublisher implements ITweetPublisher {
     
     if (smartLinkBaseUrl) {
       // Smart link mode
-      if (this.cooldownTracker && this.cooldownTracker.isOnCooldown(delayInfo.stationCode, postType)) {
+      if (this.cooldownTracker && this.cooldownTracker.isOnCooldown(delayInfo.stationCode, postType, 'x')) {
         // On cooldown: omit app section entirely (pure disruption update)
         const parts = [line1, line2, line3, hashtagLine].filter(part => part.length > 0)
         let fullTweet = parts.join('\n')
@@ -191,7 +191,7 @@ export class TweetPublisher implements ITweetPublisher {
       if (smartLinkUrl) {
         // Record the link usage
         if (this.cooldownTracker) {
-          this.cooldownTracker.recordLink(delayInfo.stationCode, postType)
+          this.cooldownTracker.recordLink(delayInfo.stationCode, postType, 'x')
         }
         
         // Format: line1, line2, line3, CTA, URL, hashtags
@@ -350,15 +350,19 @@ export class TweetPublisher implements ITweetPublisher {
       }
     }
     
-    // CTA and smart link
+    // CTA and smart link — only include URL for high-value scenarios to manage X.com costs
+    // Smart link qualifies for: cancellations, airport disruptions, delays ≥15 mins
     let ctaLine = ''
     let smartLinkUrl = ''
     const postType: 'delay' | 'cancel' = isCancellationFormat ? 'cancel' : 'delay'
     const smartLinkBaseUrl = this.config.getSmartLinkBaseUrl()
     
-    if (smartLinkBaseUrl) {
-      if (!this.cooldownTracker || !this.cooldownTracker.isOnCooldown(stationCode, postType)) {
-        const isAirportRoute = AIRPORT_STATION_CODES.has(stationCode)
+    // Determine if this tweet qualifies for a smart link (URL costs $0.20 vs $0.015 without)
+    const isAirportRoute = AIRPORT_STATION_CODES.has(stationCode)
+    const qualifiesForSmartLink = isCancellationFormat || isMixed || isAirportRoute || maxDelay >= 15
+    
+    if (smartLinkBaseUrl && qualifiesForSmartLink) {
+      if (!this.cooldownTracker || !this.cooldownTracker.isOnCooldown(stationCode, postType, 'x')) {
         const effectivePostType = isAirportRoute ? 'airport' : postType
         const { campaign, cta } = this.config.getCampaignMapping(effectivePostType)
         const destinationContext = trainList[0]?.destinationCode ? `_${trainList[0].destinationCode.toLowerCase()}` : ''
@@ -369,7 +373,7 @@ export class TweetPublisher implements ITweetPublisher {
           ctaLine = cta
           smartLinkUrl = url
           if (this.cooldownTracker) {
-            this.cooldownTracker.recordLink(stationCode, postType)
+            this.cooldownTracker.recordLink(stationCode, postType, 'x')
           }
         }
       }

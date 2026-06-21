@@ -49,19 +49,22 @@ export const DEFAULT_CAMPAIGN_HOOKS: CampaignHooksConfig = {
   }
 }
 
+/** Accepted platform values for per-platform cooldown tracking */
+export type SmartLinkPlatform = 'x' | 'bluesky'
+
 /**
  * Interface for tracking smart link cooldowns across publishers.
  *
  * The cooldown tracker prevents over-promotion by enforcing a per-station,
- * per-post-type cooldown between linked posts. A single instance is shared
- * between TweetPublisher and BlueskyPublisher.
+ * per-post-type, per-platform cooldown between linked posts. Each platform
+ * has its own daily cap and cooldown duration.
  */
 export interface ISmartLinkCooldownTracker {
-  /** Check if a smart link was posted for this station+type within the cooldown period */
-  isOnCooldown(stationCode: string, postType: 'delay' | 'cancel'): boolean
+  /** Check if a smart link was posted for this station+type+platform within the cooldown period */
+  isOnCooldown(stationCode: string, postType: 'delay' | 'cancel', platform: SmartLinkPlatform): boolean
 
-  /** Record that a smart link was posted for this station+type */
-  recordLink(stationCode: string, postType: 'delay' | 'cancel'): void
+  /** Record that a smart link was posted for this station+type+platform */
+  recordLink(stationCode: string, postType: 'delay' | 'cancel', platform: SmartLinkPlatform): void
 
   /** Reset all cooldowns (for testing) */
   reset(): void

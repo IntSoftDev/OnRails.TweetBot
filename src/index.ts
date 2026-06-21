@@ -42,6 +42,14 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
       return
     }
     
+    // Check day of week — X.com posting only Mon-Thu to manage API costs
+    // Bluesky posts every day regardless
+    const dayOfWeek = new Date().getDay() // 0=Sun, 1=Mon, ..., 4=Thu, 5=Fri, 6=Sat
+    const isXPostingDay = dayOfWeek >= 1 && dayOfWeek <= 4 // Mon-Thu
+    if (!isXPostingDay && !config.isDryRun()) {
+      context.log(`[BUDGET] Not an X.com posting day (Mon-Thu only). Bluesky will still post.`)
+    }
+    
     // Log if running in dry run mode
     if (config.isDryRun()) {
       context.log('[DRY RUN MODE] Tweets will be logged but not posted to Twitter')
@@ -49,6 +57,9 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
     
     // Log budget status
     context.log(`[BUDGET] Daily tweets: ${budgetTracker.getDailyCount()}/${config.getDailyTweetBudget()}, remaining: ${budgetTracker.getRemainingBudget()}`)
+    
+    // Load cooldown state from Table Storage (persists across cold starts)
+    await cooldownTracker.loadState()
     
     const delayMonitor = new DelayMonitor(config)
     // Use the persistent state manager instance
@@ -149,13 +160,13 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               // Post consolidated tweet to Twitter (one tweet per route, not per train)
               // Only post if budget allows; Bluesky always gets posted regardless
               let twitterSuccess = false
-              if (budgetTracker.canTweet()) {
+              if (isXPostingDay && budgetTracker.canTweet()) {
                 twitterSuccess = await tweetPublisher.postConsolidatedDelayTweet(newDelayInfo)
                 if (twitterSuccess && !config.isDryRun()) {
                   budgetTracker.recordTweet()
                 }
               } else {
-                context.log(`[BUDGET] X.com daily budget exhausted. Skipping Twitter post for ${stationCode}`)
+                context.log(`[BUDGET] X.com skipped (budget or non-posting day). Skipping Twitter post for ${stationCode}`)
               }
               
               // Post to Bluesky if enabled (always, regardless of X.com budget)
@@ -220,13 +231,13 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               if (!alreadyPostedResolution) {
                 // Post to Twitter only if budget allows
                 let twitterSuccess = false
-                if (budgetTracker.canTweet()) {
+                if (isXPostingDay && budgetTracker.canTweet()) {
                   twitterSuccess = await tweetPublisher.postResolutionTweet(stationCode, stationName)
                   if (twitterSuccess && !config.isDryRun()) {
                     budgetTracker.recordTweet()
                   }
                 } else {
-                  context.log(`[BUDGET] X.com daily budget exhausted. Skipping resolution tweet for ${stationName}`)
+                  context.log(`[BUDGET] X.com skipped (budget or non-posting day). Skipping resolution tweet for ${stationName}`)
                 }
                 
                 // Post to Bluesky if enabled (always, regardless of X.com budget)
@@ -323,13 +334,13 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               // Post consolidated tweet to Twitter (one tweet per route, not per train)
               // Only post if budget allows; Bluesky always gets posted regardless
               let twitterSuccess = false
-              if (budgetTracker.canTweet()) {
+              if (isXPostingDay && budgetTracker.canTweet()) {
                 twitterSuccess = await tweetPublisher.postConsolidatedDelayTweet(newDelayInfo)
                 if (twitterSuccess && !config.isDryRun()) {
                   budgetTracker.recordTweet()
                 }
               } else {
-                context.log(`[BUDGET] X.com daily budget exhausted. Skipping Twitter post for fixed route ${originCode}→${destinationCode}`)
+                context.log(`[BUDGET] X.com skipped (budget or non-posting day). Skipping Twitter post for fixed route ${originCode}→${destinationCode}`)
               }
               
               // Post to Bluesky if enabled (always, regardless of X.com budget)
@@ -394,13 +405,13 @@ async function timerTrigger(_timer: Timer, context: InvocationContext): Promise<
               if (!alreadyPostedResolution) {
                 // Post to Twitter only if budget allows
                 let twitterSuccess = false
-                if (budgetTracker.canTweet()) {
+                if (isXPostingDay && budgetTracker.canTweet()) {
                   twitterSuccess = await tweetPublisher.postResolutionTweet(originCode, stationName)
                   if (twitterSuccess && !config.isDryRun()) {
                     budgetTracker.recordTweet()
                   }
                 } else {
-                  context.log(`[BUDGET] X.com daily budget exhausted. Skipping resolution tweet for ${stationName}`)
+                  context.log(`[BUDGET] X.com skipped (budget or non-posting day). Skipping resolution tweet for ${stationName}`)
                 }
                 
                 // Post to Bluesky if enabled (always, regardless of X.com budget)

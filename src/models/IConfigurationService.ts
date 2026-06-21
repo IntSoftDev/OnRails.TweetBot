@@ -115,10 +115,11 @@ export interface IConfigurationService {
   getCampaignMapping(postType: 'delay' | 'cancel' | 'airport'): { campaign: string; cta: string }
 
   /**
-   * Get the smart link cooldown duration in minutes from SMART_LINK_COOLDOWN_MINUTES
-   * environment variable. Defaults to 120 if not configured or not a valid positive integer.
+   * Get the smart link cooldown duration in minutes for a given platform.
+   * Reads from SMART_LINK_COOLDOWN_MINUTES_X or SMART_LINK_COOLDOWN_MINUTES_BLUESKY.
+   * Defaults: X=720, Bluesky=360.
    */
-  getSmartLinkCooldownMinutes(): number
+  getSmartLinkCooldownMinutes(platform: import('./SmartLink').SmartLinkPlatform): number
 
   /**
    * Get the daily tweet budget from DAILY_TWEET_BUDGET environment variable.

@@ -1,7 +1,7 @@
 import { IConfigurationService } from '../models/IConfigurationService'
 import { ConfigurationError } from '../utils/ConfigurationError'
 import { AirportRoute } from '../models/AirportRoute'
-import { DEFAULT_CAMPAIGN_HOOKS, SmartLinkCampaign, SmartLinkSource } from '../models/SmartLink'
+import { DEFAULT_CAMPAIGN_HOOKS, SmartLinkCampaign, SmartLinkPlatform, SmartLinkSource } from '../models/SmartLink'
 
 /**
  * Service for managing application settings and configuration.
@@ -512,26 +512,28 @@ export class ConfigurationService implements IConfigurationService {
     return { campaign: mapping.campaign, cta: mapping.cta }
   }
 
-  getSmartLinkCooldownMinutes(): number {
-    const cacheKey = 'SMART_LINK_COOLDOWN_MINUTES:parsed'
+  getSmartLinkCooldownMinutes(platform: SmartLinkPlatform): number {
+    const envKey = platform === 'x' ? 'SMART_LINK_COOLDOWN_MINUTES_X' : 'SMART_LINK_COOLDOWN_MINUTES_BLUESKY'
+    const defaultValue = platform === 'x' ? 720 : 360
+    const cacheKey = `${envKey}:parsed`
 
     // Check cache first
     if (this.cache.has(cacheKey)) {
       return this.cache.get(cacheKey)
     }
 
-    const value = process.env['SMART_LINK_COOLDOWN_MINUTES']
+    const value = process.env[envKey]
 
     if (!value || value.trim() === '') {
-      this.cache.set(cacheKey, 120)
-      return 120
+      this.cache.set(cacheKey, defaultValue)
+      return defaultValue
     }
 
     const parsed = parseInt(value, 10)
 
     if (isNaN(parsed) || parsed <= 0) {
-      this.cache.set(cacheKey, 120)
-      return 120
+      this.cache.set(cacheKey, defaultValue)
+      return defaultValue
     }
 
     this.cache.set(cacheKey, parsed)

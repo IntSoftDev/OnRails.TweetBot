@@ -12,6 +12,7 @@ export { AirportStatusSummary } from './AirportStatusSummary'
 export {
   SmartLinkCampaign,
   SmartLinkSource,
+  SmartLinkPlatform,
   SmartLinkContext,
   CampaignHook,
   CampaignHooksConfig,

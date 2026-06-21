@@ -22,6 +22,13 @@ async function airportStatusTrigger(_timer: Timer, context: InvocationContext): 
     // Initialize services
     const config = new ConfigurationService()
     
+    // Check day of week — X.com posting only Mon-Thu to manage API costs
+    const dayOfWeek = new Date().getDay() // 0=Sun, 1=Mon, ..., 4=Thu, 5=Fri, 6=Sat
+    const isXPostingDay = dayOfWeek >= 1 && dayOfWeek <= 4 // Mon-Thu
+    if (!isXPostingDay && !config.isDryRun()) {
+      context.log(`[BUDGET] Not an X.com posting day (Mon-Thu only). Bluesky will still post.`)
+    }
+    
     // Log if running in dry run mode
     if (config.isDryRun()) {
       context.log('[DRY RUN MODE] Tweets will be logged but not posted to Twitter')
@@ -107,15 +114,23 @@ async function airportStatusTrigger(_timer: Timer, context: InvocationContext): 
     const tweetContent = formatter.formatStatusTweet(statusSummary)
     context.log(`Tweet content (${tweetContent.length} chars):\n${tweetContent}`)
     
-    // Post to Twitter only if budget allows
+    // Skip posting entirely if all airports have Good Service (no value in posting)
+    const allGoodService = statusSummary.airports.every(a => a.statusLevel === 'Good Service')
+    if (allGoodService) {
+      context.log('[INFO] All airports showing Good Service — skipping post (no disruption to report)')
+      context.log('Execution complete: All airports good service, no post needed')
+      return
+    }
+    
+    // Post to Twitter only if budget allows AND it's a posting day
     let twitterSuccess = false
-    if (budgetTracker.canTweet()) {
+    if (isXPostingDay && budgetTracker.canTweet()) {
       twitterSuccess = await tweetPublisher.postGenericTweet(tweetContent)
       if (twitterSuccess && !config.isDryRun()) {
         budgetTracker.recordTweet()
       }
     } else {
-      context.log('[BUDGET] X.com daily budget exhausted. Skipping airport status tweet on Twitter.')
+      context.log('[BUDGET] X.com skipped (budget or non-posting day). Skipping airport status tweet on Twitter.')
     }
     
     // Post to Bluesky if enabled (always, regardless of X.com budget)

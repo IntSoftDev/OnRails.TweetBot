@@ -158,7 +158,7 @@ export class BlueskyPublisher implements IBlueskyPublisher {
     
     if (smartLinkBaseUrl) {
       // Smart link mode
-      if (this.cooldownTracker && !this.cooldownTracker.isOnCooldown(delayInfo.stationCode, postType)) {
+      if (this.cooldownTracker && !this.cooldownTracker.isOnCooldown(delayInfo.stationCode, postType, 'bluesky')) {
         const isAirportRoute = AIRPORT_STATION_CODES.has(delayInfo.stationCode)
         const effectivePostType = isAirportRoute ? 'airport' : postType
         const { campaign, cta } = this.config.getCampaignMapping(effectivePostType)
@@ -169,7 +169,7 @@ export class BlueskyPublisher implements IBlueskyPublisher {
         if (smartLinkUrl) {
           appSection.push(cta)
           appSection.push(smartLinkUrl)
-          this.cooldownTracker.recordLink(delayInfo.stationCode, postType)
+          this.cooldownTracker.recordLink(delayInfo.stationCode, postType, 'bluesky')
         }
       }
       // If on cooldown: omit app section entirely (appSection stays empty)
