@@ -60,6 +60,25 @@ describe('Timer Function Property Tests', () => {
       isPastDue: false
     } as Timer
   })
+
+  /**
+   * Helper to set up common ConfigurationService mocks needed by the timer function.
+   */
+  function setupCommonConfigMocks(mockConfig: jest.Mocked<ConfigurationService>, stationCodes: string[]) {
+    mockConfig.getStationCodes = jest.fn().mockReturnValue(stationCodes)
+    mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
+    mockConfig.isDryRun = jest.fn().mockReturnValue(false)
+    mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
+    mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
+    mockConfig.isOutboundPeriod = jest.fn().mockReturnValue(true)
+    mockConfig.getActiveStartTime = jest.fn().mockReturnValue('06:00')
+    mockConfig.getActiveEndTime = jest.fn().mockReturnValue('21:00')
+    mockConfig.getDailyTweetBudget = jest.fn().mockReturnValue(50)
+    mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
+    mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
+    mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
+    mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+  }
   
   /**
    * Property 2: All Configured Stations Polled
@@ -84,16 +103,13 @@ describe('Timer Function Property Tests', () => {
           const mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
           const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
           
-          mockConfig.getStationCodes = jest.fn().mockReturnValue(stationCodes)
-          mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-          mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-          mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-          mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+          setupCommonConfigMocks(mockConfig, stationCodes)
           
           mockDelayMonitor.checkDelays = jest.fn().mockResolvedValue(null)
           mockStateManager.hasStateChanged = jest.fn().mockReturnValue(false)
           mockStateManager.getPreviousState = jest.fn().mockReturnValue(null)
           mockStateManager.updateState = jest.fn()
+          mockTweetPublisher.postConsolidatedDelayTweet = jest.fn().mockResolvedValue(true)
           mockTweetPublisher.postDelayTweet = jest.fn().mockResolvedValue(true)
           mockTweetPublisher.postResolutionTweet = jest.fn().mockResolvedValue(true)
           
@@ -141,11 +157,7 @@ describe('Timer Function Property Tests', () => {
           const mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
           const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
           
-          mockConfig.getStationCodes = jest.fn().mockReturnValue(stationCodes)
-          mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-          mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-          mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-          mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+          setupCommonConfigMocks(mockConfig, stationCodes)
           
           // Make one station fail
           mockDelayMonitor.checkDelays = jest.fn().mockImplementation((stationCode: string) => {
@@ -159,6 +171,7 @@ describe('Timer Function Property Tests', () => {
           mockStateManager.hasStateChanged = jest.fn().mockReturnValue(false)
           mockStateManager.getPreviousState = jest.fn().mockReturnValue(null)
           mockStateManager.updateState = jest.fn()
+          mockTweetPublisher.postConsolidatedDelayTweet = jest.fn().mockResolvedValue(true)
           mockTweetPublisher.postDelayTweet = jest.fn().mockResolvedValue(true)
           mockTweetPublisher.postResolutionTweet = jest.fn().mockResolvedValue(true)
           
@@ -213,6 +226,14 @@ describe('Timer Function Property Tests', () => {
           mockConfig.getOnRailsBaseUrl = jest.fn().mockReturnValue('https://test.com')
           mockConfig.getOnRailsAccessToken = jest.fn().mockReturnValue('test-access-token')
           mockConfig.getStationCodes = jest.fn().mockReturnValue(['CLJ', 'BTN'])
+          mockConfig.getFixedRoutes = jest.fn().mockReturnValue([])
+          mockConfig.isDryRun = jest.fn().mockReturnValue(false)
+          mockConfig.isWithinActiveHours = jest.fn().mockReturnValue(true)
+          mockConfig.isBlueskyEnabled = jest.fn().mockReturnValue(false)
+          mockConfig.isOutboundPeriod = jest.fn().mockReturnValue(true)
+          mockConfig.getActiveStartTime = jest.fn().mockReturnValue('06:00')
+          mockConfig.getActiveEndTime = jest.fn().mockReturnValue('21:00')
+          mockConfig.getDailyTweetBudget = jest.fn().mockReturnValue(50)
           mockConfig.getTwitterConsumerKey = jest.fn().mockImplementation(() => {
             if (missingKey === 'Twitter:ConsumerKey') throw error
             return 'test-key'
@@ -274,11 +295,7 @@ describe('Timer Function Property Tests', () => {
           const mockStateManager = StateManager.prototype as jest.Mocked<StateManager>
           const mockTweetPublisher = TweetPublisher.prototype as jest.Mocked<TweetPublisher>
           
-          mockConfig.getStationCodes = jest.fn().mockReturnValue(stationCodes)
-          mockConfig.getTwitterConsumerKey = jest.fn().mockReturnValue('test-key')
-          mockConfig.getTwitterConsumerSecret = jest.fn().mockReturnValue('test-secret')
-          mockConfig.getTwitterAccessToken = jest.fn().mockReturnValue('test-token')
-          mockConfig.getTwitterAccessTokenSecret = jest.fn().mockReturnValue('test-token-secret')
+          setupCommonConfigMocks(mockConfig, stationCodes)
           
           if (shouldError) {
             // Simulate error in first station
@@ -295,6 +312,7 @@ describe('Timer Function Property Tests', () => {
           mockStateManager.hasStateChanged = jest.fn().mockReturnValue(false)
           mockStateManager.getPreviousState = jest.fn().mockReturnValue(null)
           mockStateManager.updateState = jest.fn()
+          mockTweetPublisher.postConsolidatedDelayTweet = jest.fn().mockResolvedValue(true)
           mockTweetPublisher.postDelayTweet = jest.fn().mockResolvedValue(true)
           mockTweetPublisher.postResolutionTweet = jest.fn().mockResolvedValue(true)
           

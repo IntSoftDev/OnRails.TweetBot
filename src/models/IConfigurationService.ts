@@ -91,4 +91,39 @@ export interface IConfigurationService {
   
   /** Get airport status update schedule CRON expression */
   getAirportSchedule(): string
+
+  /**
+   * Get smart link base URL from the SMART_LINK_BASE_URL environment variable.
+   * Returns empty string if not configured, empty, whitespace-only, or not a valid
+   * absolute URI starting with "http://" or "https://".
+   */
+  getSmartLinkBaseUrl(): string
+
+  /**
+   * Build a smart link URL from campaign, source, and optional context parameters.
+   * Returns the URL in format: {base_url}/go/{campaign}?s={source}&c={context}
+   * Returns empty string if base URL is not configured, or if campaign/source/context
+   * values fail validation.
+   */
+  buildSmartLink(campaign: string, source: string, context?: string): string
+
+  /**
+   * Get campaign mapping for a given post type, returning the campaign path segment
+   * and CTA text. Uses CAMPAIGN_HOOKS env var if configured as valid JSON,
+   * otherwise falls back to default mapping.
+   */
+  getCampaignMapping(postType: 'delay' | 'cancel' | 'airport'): { campaign: string; cta: string }
+
+  /**
+   * Get the smart link cooldown duration in minutes for a given platform.
+   * Reads from SMART_LINK_COOLDOWN_MINUTES_X or SMART_LINK_COOLDOWN_MINUTES_BLUESKY.
+   * Defaults: X=720, Bluesky=360.
+   */
+  getSmartLinkCooldownMinutes(platform: import('./SmartLink').SmartLinkPlatform): number
+
+  /**
+   * Get the daily tweet budget from DAILY_TWEET_BUDGET environment variable.
+   * Defaults to 50 if not configured or not a valid positive integer.
+   */
+  getDailyTweetBudget(): number
 }

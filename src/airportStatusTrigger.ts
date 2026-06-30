@@ -7,6 +7,7 @@ import { OAuthAuthenticator } from './services/OAuthAuthenticator'
 import { AirportStatusAggregator } from './services/AirportStatusAggregator'
 import { AirportTweetFormatter } from './services/AirportTweetFormatter'
 import { AirportRoute, DelayInfo } from './models'
+import { sharedBudgetTracker as budgetTracker } from './services/TweetBudgetTracker'
 
 /**
  * Azure Timer Function for posting scheduled airport rail status updates.
@@ -21,10 +22,20 @@ async function airportStatusTrigger(_timer: Timer, context: InvocationContext): 
     // Initialize services
     const config = new ConfigurationService()
     
+    // Check day of week — X.com posting only Mon-Thu to manage API costs
+    const dayOfWeek = new Date().getDay() // 0=Sun, 1=Mon, ..., 4=Thu, 5=Fri, 6=Sat
+    const isXPostingDay = dayOfWeek >= 1 && dayOfWeek <= 4 // Mon-Thu
+    if (!isXPostingDay && !config.isDryRun()) {
+      context.log(`[BUDGET] Not an X.com posting day (Mon-Thu only). Bluesky will still post.`)
+    }
+    
     // Log if running in dry run mode
     if (config.isDryRun()) {
       context.log('[DRY RUN MODE] Tweets will be logged but not posted to Twitter')
     }
+    
+    // Log budget status
+    context.log(`[BUDGET] Daily tweets: ${budgetTracker.getDailyCount()}/${config.getDailyTweetBudget()}, remaining: ${budgetTracker.getRemainingBudget()}`)
     
     const delayMonitor = new DelayMonitor(config)
     const aggregator = new AirportStatusAggregator()
@@ -103,10 +114,26 @@ async function airportStatusTrigger(_timer: Timer, context: InvocationContext): 
     const tweetContent = formatter.formatStatusTweet(statusSummary)
     context.log(`Tweet content (${tweetContent.length} chars):\n${tweetContent}`)
     
-    // Post to Twitter
-    const twitterSuccess = await tweetPublisher.postGenericTweet(tweetContent)
+    // Skip posting entirely if all airports have Good Service (no value in posting)
+    const allGoodService = statusSummary.airports.every(a => a.statusLevel === 'Good Service')
+    if (allGoodService) {
+      context.log('[INFO] All airports showing Good Service — skipping post (no disruption to report)')
+      context.log('Execution complete: All airports good service, no post needed')
+      return
+    }
     
-    // Post to Bluesky if enabled
+    // Post to Twitter only if budget allows AND it's a posting day
+    let twitterSuccess = false
+    if (isXPostingDay && budgetTracker.canTweet()) {
+      twitterSuccess = await tweetPublisher.postGenericTweet(tweetContent)
+      if (twitterSuccess && !config.isDryRun()) {
+        budgetTracker.recordTweet()
+      }
+    } else {
+      context.log('[BUDGET] X.com skipped (budget or non-posting day). Skipping airport status tweet on Twitter.')
+    }
+    
+    // Post to Bluesky if enabled (always, regardless of X.com budget)
     let blueskySuccess = true
     if (blueskyPublisher) {
       blueskySuccess = await blueskyPublisher.postGenericPost(tweetContent)
@@ -123,6 +150,7 @@ async function airportStatusTrigger(_timer: Timer, context: InvocationContext): 
     
     // Log execution summary
     context.log(`Execution complete: ${routesChecked} routes checked, ${routesFailed} routes failed, tweet ${success ? 'posted' : 'failed'}`)
+    context.log(`[BUDGET] End of run - Daily tweets: ${budgetTracker.getDailyCount()}, remaining: ${budgetTracker.getRemainingBudget()}`)
     
   } catch (error) {
     // Catch and log all exceptions

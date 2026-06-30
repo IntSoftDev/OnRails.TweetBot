@@ -47,7 +47,12 @@ describe('TweetPublisher - Property Tests', () => {
     getAndroidAppLink: () => androidLink,
     isDryRun: () => false,
     getAirportRoutes: () => [],
-    getAirportSchedule: () => '0 0 6,12,18 * * *'
+    getAirportSchedule: () => '0 0 6,12,18 * * *',
+    getSmartLinkBaseUrl: () => '',
+    buildSmartLink: () => '',
+    getCampaignMapping: () => ({ campaign: 'widget', cta: 'Know before you leave. Check live departures from your Home Screen.' }),
+    getSmartLinkCooldownMinutes: () => 120,
+    getDailyTweetBudget: () => 50
   })
 
   // Mock OAuth authenticator

@@ -32,7 +32,12 @@ describe('Airport Hashtags', () => {
     getAndroidAppLink: () => 'https://android.app',
     isDryRun: () => true,
     getAirportRoutes: () => [],
-    getAirportSchedule: () => '0 0 6,12,18 * * *'
+    getAirportSchedule: () => '0 0 6,12,18 * * *',
+    getSmartLinkBaseUrl: () => '',
+    buildSmartLink: () => '',
+    getCampaignMapping: (_postType: 'delay' | 'cancel' | 'airport') => ({ campaign: 'widget', cta: '' }),
+    getSmartLinkCooldownMinutes: () => 120,
+    getDailyTweetBudget: () => 50
   })
 
   const createMockOAuth = (): IOAuthAuthenticator => ({
